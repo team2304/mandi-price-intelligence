@@ -4,7 +4,9 @@
 -- arrivals are all 0/NULL the plain average of modal prices is used instead.
 -- The MVs are created WITH DATA (00_schemas drops the schema on rebuild); 99_finalize refreshes them.
 
--- state-level monthly aggregate
+-- state-level monthly aggregate. Kept as the per-state monthly series (README, dashboard per-state view);
+-- state_ranking below deliberately reads price_ref instead, because it accepts arbitrary day-level
+-- date ranges that a monthly MV cannot answer.
 CREATE MATERIALIZED VIEW analytics.mv_monthly_state AS
 SELECT date_trunc('month', p.price_date)::date AS month,
        p.commodity_id, p.variety_id, d.state_id,
@@ -89,8 +91,8 @@ LANGUAGE sql STABLE AS $$
     GROUP BY s.state_name
   )
   SELECT ps.state_name, ps.wavg_modal,
-         (rank() OVER (ORDER BY ps.wavg_modal DESC))::int,
-         (ntile(4) OVER (ORDER BY ps.wavg_modal DESC))::int
+         (rank() OVER (ORDER BY ps.wavg_modal DESC, ps.state_name))::int,
+         (ntile(4) OVER (ORDER BY ps.wavg_modal DESC, ps.state_name))::int
   FROM per_state ps
   ORDER BY 3, 1
 $$;
