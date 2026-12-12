@@ -1,0 +1,64 @@
+phase: before
+query: f3_state_ranking
+sql: SELECT * FROM analytics.state_ranking(%s, %s, DATE '2025-01-01', DATE '2025-12-31')  params=(270, 1065)
+home mandi matched norm_name = 'lasalgaon': mandi_id=5498 Lasalgaon (Nashik)
+rows returned: 20
+timings_ms: 691.3, 692.2, 689.1, 673.9, 681.6
+median_ms: 689.1
+
+== auto_explain plans (last run) ==
+duration: 678.814 ms  plan:
+Query Text: SELECT * FROM analytics.state_ranking($1, $2, DATE '2025-01-01', DATE '2025-12-31')
+Query Parameters: $1 = '270', $2 = '1065'
+Sort  (cost=185743.39..185743.42 rows=12 width=50) (actual time=678.798..678.802 rows=20 loops=1)
+  Sort Key: ((rank() OVER (?))::integer), s.state_name
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=189126 read=56185, temp read=334 written=335
+  ->  WindowAgg  (cost=185742.90..185743.17 rows=12 width=50) (actual time=678.782..678.793 rows=20 loops=1)
+        Buffers: shared hit=189126 read=56185, temp read=334 written=335
+        ->  Sort  (cost=185742.87..185742.90 rows=12 width=42) (actual time=678.774..678.778 rows=20 loops=1)
+              Sort Key: (round(COALESCE((sum((ranked.modal_price * ranked.arrival_tonnes)) FILTER (WHERE (ranked.arrival_tonnes > '0'::numeric)) / NULLIF(sum(ranked.arrival_tonnes) FILTER (WHERE (ranked.arrival_tonnes > '0'::numeric)), '0'::numeric)), avg(ranked.modal_price)), 2)) DESC, s.state_name
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=189126 read=56185, temp read=334 written=335
+              ->  GroupAggregate  (cost=185742.12..185742.66 rows=12 width=42) (actual time=660.486..678.770 rows=20 loops=1)
+                    Group Key: s.state_name
+                    Buffers: shared hit=189126 read=56185, temp read=334 written=335
+                    ->  Sort  (cost=185742.12..185742.15 rows=12 width=20) (actual time=660.465..662.228 rows=62997 loops=1)
+                          Sort Key: s.state_name
+                          Sort Method: quicksort  Memory: 4015kB
+                          Buffers: shared hit=189126 read=56185, temp read=334 written=335
+                          ->  Hash Join  (cost=185726.03..185741.90 rows=12 width=20) (actual time=646.652..651.462 rows=62997 loops=1)
+                                Hash Cond: (d.district_id = m.district_id)
+                                Buffers: shared hit=189126 read=56185, temp read=334 written=335
+                                ->  Hash Join  (cost=1.72..15.06 rows=643 width=14) (actual time=0.023..0.144 rows=643 loops=1)
+                                      Hash Cond: (d.state_id = s.state_id)
+                                      Buffers: shared hit=6
+                                      ->  Seq Scan on district d  (cost=0.00..11.43 rows=643 width=8) (actual time=0.009..0.043 rows=643 loops=1)
+                                            Buffers: shared hit=5
+                                      ->  Hash  (cost=1.32..1.32 rows=32 width=14) (actual time=0.009..0.010 rows=32 loops=1)
+                                            Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                            Buffers: shared hit=1
+                                            ->  Seq Scan on state s  (cost=0.00..1.32 rows=32 width=14) (actual time=0.003..0.005 rows=32 loops=1)
+                                                  Buffers: shared hit=1
+                                ->  Hash  (cost=185724.16..185724.16 rows=12 width=14) (actual time=646.620..646.621 rows=62997 loops=1)
+                                      Buckets: 65536 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 3466kB
+                                      Buffers: shared hit=189120 read=56185, temp read=334 written=335
+                                      ->  Nested Loop  (cost=185520.93..185724.16 rows=12 width=14) (actual time=533.527..638.114 rows=62997 loops=1)
+                                            Buffers: shared hit=189120 read=56185, temp read=334 written=335
+                                            ->  Subquery Scan on ranked  (cost=185520.64..185632.56 rows=12 width=14) (actual time=533.512..575.092 rows=62997 loops=1)
+                                                  Filter: (ranked.rn = 1)
+                                                  Buffers: shared hit=129 read=56185, temp read=334 written=335
+                                                  ->  WindowAgg  (cost=185520.64..185601.47 rows=2487 width=102) (actual time=533.512..570.369 rows=62997 loops=1)
+                                                        Run Condition: (row_number() OVER (?) <= 1)
+                                                        Buffers: shared hit=129 read=56185, temp read=334 written=335
+                                                        ->  Sort  (cost=185520.64..185526.86 rows=2487 width=30) (actual time=533.505..538.233 rows=63084 loops=1)
+                                                              Sort Key: p.price_date, p.mandi_id, ((upper(p.grade) = ANY ('{FAQ,NA}'::text[]))) DESC, p.arrival_tonnes DESC NULLS LAST, p.grade
+                                                              Sort Method: external merge  Disk: 2672kB
+                                                              Buffers: shared hit=129 read=56185, temp read=334 written=335
+                                                              ->  Seq Scan on price_daily_2025 p  (cost=0.00..185380.38 rows=2487 width=30) (actual time=0.026..517.257 rows=63084 loops=1)
+                                                                    Filter: ((price_date >= '2025-01-01'::date) AND (price_date <= '2025-12-31'::date) AND (commodity_id = 270) AND (variety_id = 1065))
+                                                                    Rows Removed by Filter: 6388316
+                                                                    Buffers: shared hit=129 read=56185
+                                            ->  Index Scan using mandi_pkey on mandi m  (cost=0.28..7.63 rows=1 width=8) (actual time=0.001..0.001 rows=1 loops=62997)
+                                                  Index Cond: (mandi_id = ranked.mandi_id)
+                                                  Buffers: shared hit=188991

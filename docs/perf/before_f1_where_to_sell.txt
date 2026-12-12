@@ -1,0 +1,159 @@
+phase: before
+query: f1_where_to_sell
+sql: SELECT * FROM analytics.where_to_sell_core(%s, %s, %s, 100)  params=(270, 1065, 5498)
+home mandi matched norm_name = 'lasalgaon': mandi_id=5498 Lasalgaon (Nashik)
+rows returned: 3
+timings_ms: 37.2, 32.9, 27.8, 28.2, 30.2
+median_ms: 30.2
+
+== auto_explain plans (last run) ==
+duration: 0.060 ms  plan:
+Query Text: 
+    select max(price_date) from core.price_daily
+
+Result  (cost=2.87..2.88 rows=1 width=4) (actual time=0.059..0.059 rows=1 loops=1)
+  Buffers: shared hit=27
+  InitPlan 1
+    ->  Limit  (cost=2.81..2.87 rows=1 width=4) (actual time=0.057..0.058 rows=1 loops=1)
+          Buffers: shared hit=27
+          ->  Merge Append  (cost=2.81..1698510.01 rows=26127118 width=4) (actual time=0.057..0.057 rows=1 loops=1)
+                Sort Key: price_daily.price_date DESC
+                Buffers: shared hit=27
+                ->  Index Only Scan Backward using price_daily_2021_pkey on price_daily_2021 price_daily_1  (cost=0.43..123936.47 rows=3562136 width=4) (actual time=0.009..0.009 rows=1 loops=1)
+                      Heap Fetches: 0
+                      Buffers: shared hit=4
+                ->  Index Only Scan Backward using price_daily_2022_pkey on price_daily_2022 price_daily_2  (cost=0.43..144931.38 rows=4165530 width=4) (actual time=0.009..0.009 rows=1 loops=1)
+                      Heap Fetches: 0
+                      Buffers: shared hit=4
+                ->  Index Only Scan Backward using price_daily_2023_pkey on price_daily_2023 price_daily_3  (cost=0.43..147479.70 rows=4109514 width=4) (actual time=0.007..0.007 rows=1 loops=1)
+                      Heap Fetches: 1
+                      Buffers: shared hit=5
+                ->  Index Only Scan Backward using price_daily_2024_pkey on price_daily_2024 price_daily_4  (cost=0.43..283468.16 rows=5184644 width=4) (actual time=0.009..0.009 rows=1 loops=1)
+                      Heap Fetches: 1
+                      Buffers: shared hit=4
+                ->  Index Only Scan Backward using price_daily_2025_pkey on price_daily_2025 price_daily_5  (cost=0.43..353726.70 rows=6452697 width=4) (actual time=0.009..0.009 rows=1 loops=1)
+                      Heap Fetches: 1
+                      Buffers: shared hit=4
+                ->  Index Only Scan Backward using price_daily_2026_pkey on price_daily_2026 price_daily_6  (cost=0.43..147583.31 rows=2652596 width=4) (actual time=0.008..0.008 rows=1 loops=1)
+                      Heap Fetches: 1
+                      Buffers: shared hit=5
+                ->  Index Only Scan Backward using price_daily_default_pkey on price_daily_default price_daily_7  (cost=0.12..8.14 rows=1 width=4) (actual time=0.005..0.005 rows=0 loops=1)
+                      Heap Fetches: 0
+                      Buffers: shared hit=1
+
+duration: 26.423 ms  plan:
+Query Text: SELECT * FROM analytics.where_to_sell_core($1, $2, $3, 100)
+Query Parameters: $1 = '270', $2 = '1065', $3 = '5498'
+Subquery Scan on "*SELECT*"  (cost=4749.98..4750.00 rows=1 width=290) (actual time=26.409..26.416 rows=3 loops=1)
+  Buffers: shared hit=9121
+  ->  Sort  (cost=4749.98..4749.98 rows=1 width=298) (actual time=26.407..26.412 rows=3 loops=1)
+        Sort Key: ((row_number() OVER (?))::integer)
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=9121
+        CTE params
+          ->  Result  (cost=0.00..0.26 rows=1 width=4) (actual time=0.524..0.524 rows=1 loops=1)
+                Buffers: shared hit=29
+        CTE home
+          ->  Index Scan using mandi_pkey on mandi m_1  (cost=0.28..8.31 rows=1 width=24) (actual time=0.010..0.011 rows=1 loops=1)
+                Index Cond: (mandi_id = 5498)
+                Buffers: shared hit=3
+        CTE recent
+          ->  Subquery Scan on ranked  (cost=65.72..4722.54 rows=1 width=13) (actual time=0.673..22.503 rows=4981 loops=1)
+                Filter: (ranked.rn = 1)
+                Buffers: shared hit=5125
+                InitPlan 3
+                  ->  CTE Scan on params  (cost=0.00..0.02 rows=1 width=4) (actual time=0.000..0.001 rows=1 loops=1)
+                InitPlan 4
+                  ->  CTE Scan on params params_1  (cost=0.00..0.02 rows=1 width=4) (actual time=0.525..0.526 rows=1 loops=1)
+                        Buffers: shared hit=29
+                ->  WindowAgg  (cost=65.68..4721.56 rows=75 width=102) (actual time=0.672..22.080 rows=4981 loops=1)
+                      Run Condition: (row_number() OVER (?) <= 1)
+                      Buffers: shared hit=5125
+                      ->  Incremental Sort  (cost=65.68..4719.31 rows=75 width=30) (actual time=0.669..19.791 rows=5014 loops=1)
+                            Sort Key: p.price_date, p.mandi_id, ((upper(p.grade) = ANY ('{FAQ,NA}'::text[]))) DESC, p.arrival_tonnes DESC NULLS LAST, p.grade
+                            Presorted Key: p.price_date, p.mandi_id
+                            Full-sort Groups: 157  Sort Method: quicksort  Average Memory: 26kB  Peak Memory: 26kB
+                            Buffers: shared hit=5125
+                            ->  Merge Append  (cost=2.83..4715.93 rows=75 width=30) (actual time=0.574..18.731 rows=5014 loops=1)
+                                  Sort Key: p.price_date, p.mandi_id
+                                  Buffers: shared hit=5125
+                                  ->  Index Scan using price_daily_2021_pkey on price_daily_2021 p_1  (cost=0.43..647.03 rows=12 width=30) (never executed)
+                                        Index Cond: ((price_date >= ((InitPlan 3).col1 - 29)) AND (price_date <= (InitPlan 4).col1) AND (commodity_id = 270) AND (variety_id = 1065))
+                                  ->  Index Scan using price_daily_2022_pkey on price_daily_2022 p_2  (cost=0.43..757.58 rows=15 width=30) (never executed)
+                                        Index Cond: ((price_date >= ((InitPlan 3).col1 - 29)) AND (price_date <= (InitPlan 4).col1) AND (commodity_id = 270) AND (variety_id = 1065))
+                                  ->  Index Scan using price_daily_2023_pkey on price_daily_2023 p_3  (cost=0.43..747.14 rows=16 width=30) (never executed)
+                                        Index Cond: ((price_date >= ((InitPlan 3).col1 - 29)) AND (price_date <= (InitPlan 4).col1) AND (commodity_id = 270) AND (variety_id = 1065))
+                                  ->  Index Scan using price_daily_2024_pkey on price_daily_2024 p_4  (cost=0.43..934.01 rows=15 width=30) (never executed)
+                                        Index Cond: ((price_date >= ((InitPlan 3).col1 - 29)) AND (price_date <= (InitPlan 4).col1) AND (commodity_id = 270) AND (variety_id = 1065))
+                                  ->  Index Scan using price_daily_2025_pkey on price_daily_2025 p_5  (cost=0.43..1147.81 rows=12 width=30) (never executed)
+                                        Index Cond: ((price_date >= ((InitPlan 3).col1 - 29)) AND (price_date <= (InitPlan 4).col1) AND (commodity_id = 270) AND (variety_id = 1065))
+                                  ->  Index Scan using price_daily_2026_pkey on price_daily_2026 p_6  (cost=0.43..472.69 rows=4 width=30) (actual time=0.016..17.867 rows=5014 loops=1)
+                                        Index Cond: ((price_date >= ((InitPlan 3).col1 - 29)) AND (price_date <= (InitPlan 4).col1) AND (commodity_id = 270) AND (variety_id = 1065))
+                                        Buffers: shared hit=5096
+                                  ->  Index Scan using price_daily_default_pkey on price_daily_default p_7  (cost=0.13..8.16 rows=1 width=30) (never executed)
+                                        Index Cond: ((price_date >= ((InitPlan 3).col1 - 29)) AND (price_date <= (InitPlan 4).col1) AND (commodity_id = 270) AND (variety_id = 1065))
+        CTE latest
+          ->  Unique  (cost=0.06..0.06 rows=1 width=40) (actual time=23.554..23.657 rows=332 loops=1)
+                Buffers: shared hit=5125
+                InitPlan 6
+                  ->  CTE Scan on params params_2  (cost=0.00..0.02 rows=1 width=4) (actual time=0.000..0.001 rows=1 loops=1)
+                ->  Sort  (cost=0.04..0.04 rows=1 width=40) (actual time=23.554..23.588 rows=1170 loops=1)
+                      Sort Key: r_1.mandi_id, r_1.price_date DESC
+                      Sort Method: quicksort  Memory: 85kB
+                      Buffers: shared hit=5125
+                      ->  CTE Scan on recent r_1  (cost=0.00..0.03 rows=1 width=40) (actual time=18.844..23.395 rows=1170 loops=1)
+                            Filter: (price_date >= ((InitPlan 6).col1 - 6))
+                            Rows Removed by Filter: 3811
+                            Buffers: shared hit=5125
+        ->  WindowAgg  (cost=18.53..18.80 rows=1 width=298) (actual time=26.393..26.403 rows=3 loops=1)
+              Buffers: shared hit=9121
+              ->  Sort  (cost=18.53..18.54 rows=1 width=238) (actual time=26.383..26.385 rows=3 loops=1)
+                    Sort Key: ((((l.modal_price)::double precision - CASE WHEN (hl.modal_price IS NOT NULL) THEN (hl.modal_price)::double precision ELSE (percentile_cont('0.5'::double precision) WITHIN GROUP (ORDER BY ((l_1.modal_price)::double precision))) END) - (round(('0'::numeric * (('12742.0176'::double precision * asin(sqrt((power(sin((radians(((m.latitude)::double precision - h.lat)) / '2'::double precision)), '2'::double precision) + ((cos(radians(h.lat)) * cos(radians((m.latitude)::double precision))) * power(sin((radians(((m.longitude)::double precision - h.lon)) / '2'::double precision)), '2'::double precision)))))))::numeric), 2))::double precision)) DESC NULLS LAST, (CASE WHEN (((l.modal_price)::double precision - CASE WHEN (hl.modal_price IS NOT NULL) THEN (hl.modal_price)::double precision ELSE (percentile_cont('0.5'::double precision) WITHIN GROUP (ORDER BY ((l_1.modal_price)::double precision))) END) IS NULL) THEN l.modal_price ELSE NULL::numeric END) DESC NULLS LAST, (round((('12742.0176'::double precision * asin(sqrt((power(sin((radians(((m.latitude)::double precision - h.lat)) / '2'::double precision)), '2'::double precision) + ((cos(radians(h.lat)) * cos(radians((m.latitude)::double precision))) * power(sin((radians(((m.longitude)::double precision - h.lon)) / '2'::double precision)), '2'::double precision)))))))::numeric, 1)), m.mandi_name
+                    Sort Method: quicksort  Memory: 25kB
+                    Buffers: shared hit=9121
+                    ->  Nested Loop Left Join  (cost=10.06..18.52 rows=1 width=238) (actual time=25.556..26.380 rows=3 loops=1)
+                          Buffers: shared hit=9121
+                          ->  Nested Loop Left Join  (cost=0.58..8.88 rows=1 width=162) (actual time=25.242..25.488 rows=3 loops=1)
+                                Join Filter: (hl.mandi_id = h_1.mandi_id)
+                                Rows Removed by Join Filter: 996
+                                Buffers: shared hit=6133
+                                ->  Nested Loop  (cost=0.58..8.85 rows=1 width=134) (actual time=25.204..25.396 rows=3 loops=1)
+                                      Buffers: shared hit=6133
+                                      ->  Nested Loop  (cost=0.58..8.82 rows=1 width=126) (actual time=25.203..25.394 rows=3 loops=1)
+                                            Join Filter: (l.mandi_id = r.mandi_id)
+                                            Rows Removed by Join Filter: 556
+                                            Buffers: shared hit=6133
+                                            ->  Nested Loop  (cost=0.56..8.76 rows=1 width=98) (actual time=24.183..24.235 rows=3 loops=1)
+                                                  Buffers: shared hit=6133
+                                                  ->  Nested Loop  (cost=0.28..8.46 rows=1 width=93) (actual time=24.178..24.227 rows=3 loops=1)
+                                                        Join Filter: (((m.latitude)::double precision >= (h.lat - '0.8992805755395683'::double precision)) AND ((m.latitude)::double precision <= (h.lat + '0.8992805755395683'::double precision)) AND ((m.longitude)::double precision >= (h.lon - ('100'::double precision / ('111.2'::double precision * cos(radians(h.lat)))))) AND ((m.longitude)::double precision <= (h.lon + ('100'::double precision / ('111.2'::double precision * cos(radians(h.lat)))))) AND (('12742.0176'::double precision * asin(sqrt((power(sin((radians(((m.latitude)::double precision - h.lat)) / '2'::double precision)), '2'::double precision) + ((cos(radians(h.lat)) * cos(radians((m.latitude)::double precision))) * power(sin((radians(((m.longitude)::double precision - h.lon)) / '2'::double precision)), '2'::double precision)))))) <= '100'::double precision))
+                                                        Rows Removed by Join Filter: 329
+                                                        Buffers: shared hit=6124
+                                                        ->  Nested Loop  (cost=0.28..8.32 rows=1 width=77) (actual time=23.564..24.016 rows=332 loops=1)
+                                                              Buffers: shared hit=6121
+                                                              ->  CTE Scan on latest l  (cost=0.00..0.02 rows=1 width=40) (actual time=23.555..23.676 rows=332 loops=1)
+                                                                    Buffers: shared hit=5125
+                                                              ->  Index Scan using mandi_pkey on mandi m  (cost=0.28..8.30 rows=1 width=37) (actual time=0.001..0.001 rows=1 loops=332)
+                                                                    Index Cond: (mandi_id = l.mandi_id)
+                                                                    Buffers: shared hit=996
+                                                        ->  CTE Scan on home h  (cost=0.00..0.02 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=332)
+                                                              Buffers: shared hit=3
+                                                  ->  Index Scan using district_pkey on district d  (cost=0.28..0.30 rows=1 width=13) (actual time=0.002..0.002 rows=1 loops=3)
+                                                        Index Cond: (district_id = m.district_id)
+                                                        Buffers: shared hit=9
+                                            ->  HashAggregate  (cost=0.02..0.04 rows=1 width=36) (actual time=0.332..0.379 rows=186 loops=3)
+                                                  Group Key: r.mandi_id
+                                                  Batches: 1  Memory Usage: 321kB
+                                                  ->  CTE Scan on recent r  (cost=0.00..0.02 rows=1 width=36) (actual time=0.000..0.205 rows=4981 loops=1)
+                                      ->  CTE Scan on home h_1  (cost=0.00..0.02 rows=1 width=8) (actual time=0.000..0.000 rows=1 loops=3)
+                                ->  CTE Scan on latest hl  (cost=0.00..0.02 rows=1 width=36) (actual time=0.000..0.018 rows=332 loops=3)
+                          ->  Aggregate  (cost=9.48..9.49 rows=1 width=8) (actual time=0.290..0.290 rows=1 loops=3)
+                                Buffers: shared hit=2988
+                                ->  Nested Loop  (cost=0.28..9.47 rows=1 width=32) (actual time=0.257..0.285 rows=2 loops=3)
+                                      Buffers: shared hit=2988
+                                      ->  CTE Scan on latest l_1  (cost=0.00..0.02 rows=1 width=36) (actual time=0.000..0.015 rows=332 loops=3)
+                                      ->  Index Scan using mandi_pkey on mandi dmm  (cost=0.28..8.30 rows=1 width=4) (actual time=0.001..0.001 rows=0 loops=996)
+                                            Index Cond: (mandi_id = l_1.mandi_id)
+                                            Filter: (district_id = h_1.district_id)
+                                            Rows Removed by Filter: 1
+                                            Buffers: shared hit=2988

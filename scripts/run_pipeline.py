@@ -73,6 +73,9 @@ def main(argv=None) -> None:
         raw = ROOT / "data" / "raw"
         old_csv, new_csv = raw / "apmc_prices_old_source.csv", raw / "apmc_prices_new_source.csv"
     with connect(args.db, autocommit=True) as conn:
+        # session-level bulk-load tuning only (postgresql.conf is not touched)
+        conn.execute("SET work_mem = '256MB'")
+        conn.execute("SET maintenance_work_mem = '1GB'")
         build(conn, old_csv, new_csv)
 
 

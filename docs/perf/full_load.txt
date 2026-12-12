@@ -1,0 +1,40 @@
+00_schemas.sql: 0.00s
+01_staging.sql: 0.02s
+load_raw: {'raw_old': 22642741, 'raw_new': 3861467} 58.33s
+02_functions.sql: 0.02s
+03_core_tables.sql: 0.09s
+04_seed_maps.sql: 0.01s
+05_unify.sql: 461.27s
+06_dimensions.sql: 178.67s
+07_prices.sql: 519.49s
+10_analytics_base.sql: 0.01s
+11_where_to_sell.sql: 0.01s
+12_price_alerts.sql: 0.00s
+13_trends.sql: 104.33s
+99_finalize.sql: 135.59s
+
+real	24m18.132s
+user	0m0.015s
+sys	0m0.000s
+
+== staging.load_report ==
+loaded:price_daily: 26125679
+raw_new: 3861467
+raw_old: 22642741
+rejected:bad_price: 17159
+rejected:duplicate: 1400
+rejected:implausible_price: 157370
+rejected:min_gt_max: 8578
+rejected:missing_key: 27245
+rejected:non_quintal_unit: 166777
+== staging.mandi_match_report ==
+['matched', 'new_only', 'old_only'] (1084, 2128, 4978)
+== partitions ==
+('price_daily_2021', 3562136, '379 MB')
+('price_daily_2022', 4165530, '443 MB')
+('price_daily_2023', 4109514, '438 MB')
+('price_daily_2024', 5184644, '552 MB')
+('price_daily_2025', 6452697, '690 MB')
+('price_daily_2026', 2652596, '294 MB')
+('price_daily_default', 0, '16 kB')
+Index build (sql/08_indexes.sql, applied after benchmark 'before'): 11.33s; ANALYZE core.price_daily: 1.48s
