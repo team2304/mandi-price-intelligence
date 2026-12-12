@@ -6,6 +6,11 @@
 --      (price_date, mandi_id, commodity_id, variety_id, grade); the 'new' source wins,
 --      then the lowest source_row_id; the others are rejected.
 -- Everything else is inserted into core.price_daily in one INSERT ... SELECT.
+-- Implausible arrivals are NOT a reject: the price row is kept but arrival_tonnes is set to NULL
+-- when arrival_tonnes > 20x the median positive arrival of the same (mandi_id, commodity_id) and
+-- that pair has at least 10 positive-arrival reports (among the rows being loaded). Such outliers
+-- (e.g. 24,110 t at one mandi) would otherwise distort arrival-weighted averages. The number of
+-- nulled arrivals is kept in staging.nulled_arrivals and shown in staging.load_report.
 -- staging.unified commodity_name / variety hold lower-case keys; they are matched to the
 -- core display names with core.name_key(), as documented in 05_unify.sql.
 
@@ -57,9 +62,30 @@ SELECT source, source_row_id, 'duplicate',
 FROM ranked
 WHERE rn > 1;
 
+-- One median positive arrival per (mandi, commodity), computed in a single GROUP BY over the rows
+-- about to be loaded; pairs with fewer than 10 positive arrivals are not judged at all.
+CREATE TEMP TABLE arrival_medians ON COMMIT DROP AS
+SELECT mandi_id, commodity_id,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY arrival_tonnes)::numeric AS median_arrival
+FROM ranked
+WHERE rn = 1 AND arrival_tonnes > 0
+GROUP BY mandi_id, commodity_id
+HAVING count(*) >= 10;
+ANALYZE arrival_medians;
+
 INSERT INTO core.price_daily (price_date, mandi_id, commodity_id, variety_id, grade,
                               arrival_tonnes, min_price, max_price, modal_price)
-SELECT price_date, mandi_id, commodity_id, variety_id, grade,
-       arrival_tonnes, min_price, max_price, modal_price
-FROM ranked
-WHERE rn = 1;
+SELECT r.price_date, r.mandi_id, r.commodity_id, r.variety_id, r.grade,
+       -- arrival above 20x the pair's median becomes NULL; the price row stays
+       CASE WHEN r.arrival_tonnes > 20 * am.median_arrival THEN NULL ELSE r.arrival_tonnes END,
+       r.min_price, r.max_price, r.modal_price
+FROM ranked r
+LEFT JOIN arrival_medians am USING (mandi_id, commodity_id)
+WHERE r.rn = 1;
+
+-- Count of nulled arrivals, read by staging.load_report (99_finalize.sql).
+CREATE TABLE staging.nulled_arrivals AS
+SELECT count(*)::bigint AS n
+FROM ranked r
+JOIN arrival_medians am USING (mandi_id, commodity_id)
+WHERE r.rn = 1 AND r.arrival_tonnes > 20 * am.median_arrival;

@@ -26,4 +26,7 @@ UNION ALL
 -- one row per reject reason
 SELECT 'rejected:' || reason, count(*) FROM staging.rejected_rows GROUP BY reason
 UNION ALL
-SELECT 'loaded:price_daily', count(*) FROM core.price_daily;
+SELECT 'loaded:price_daily', count(*) FROM core.price_daily
+UNION ALL
+-- arrivals set to NULL by the implausible-arrival rule in 07_prices.sql (price rows are kept)
+SELECT 'nulled:implausible_arrival', n FROM staging.nulled_arrivals;

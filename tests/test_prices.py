@@ -45,3 +45,29 @@ def test_late_reject_identities(db):
         where p.price_date = '2026-05-31' and m.mandi_name ilike 'alpha%' and c.commodity_name ilike 'onion'
           and v.variety_name ilike 'red' and p.grade = 'Faq' and p.modal_price = 2000""").fetchone()[0]
     assert kept == 1
+
+
+def _arrivals(db, commodity, variety):
+    return db.execute("""select p.price_date, p.arrival_tonnes, p.modal_price from core.price_daily p
+        join core.commodity c using (commodity_id) join core.variety v using (variety_id)
+        join core.mandi m using (mandi_id)
+        where m.mandi_name ilike 'delta%%' and c.commodity_name = %s and v.variety_name = %s
+        order by p.price_date""", [commodity, variety]).fetchall()
+
+
+def test_implausible_arrival_nulled_but_price_kept(db):
+    rows = _arrivals(db, "Potato", "Pukhraj")
+    assert len(rows) == 11
+    huge = [r for r in rows if r[0].day == 11][0]
+    assert huge[1] is None and huge[2] == 1411                 # arrival nulled, modal untouched
+    assert all(r[1] == 10 for r in rows if r[0].day != 11)     # the other 10 keep their arrivals
+
+
+def test_arrival_kept_when_fewer_than_10_reports(db):
+    rows = _arrivals(db, "Tomato", "Hybrid")
+    assert len(rows) == 5 and [r[1] for r in rows] == [10, 10, 10, 10, 1000]
+
+
+def test_load_report_counts_nulled_arrivals(db):
+    n = db.execute("select n from staging.load_report where step = 'nulled:implausible_arrival'").fetchone()[0]
+    assert n == 1

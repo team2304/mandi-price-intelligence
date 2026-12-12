@@ -105,6 +105,17 @@ def _new_specs():
     yield ("B", date(2026, 5, 31), 1700, pot)
     yield ("C", date(2026, 5, 31), 1900, pot)
     yield ("F", date(2026, 5, 1), 1550, pot)                                    # N11: Zulu Apmc
+    # N12: mandi D, Potato/Pukhraj in April 2026 (outside every analytics window).
+    # 11 positive arrivals of 10 t plus one of 1000 t (> 20x the median 10) -> that arrival is nulled.
+    pk = {"commodity": "Potato", "variety": "Pukhraj"}
+    for d in range(1, 11):
+        yield ("D", date(2026, 4, d), 1400 + d, pk)
+    yield ("D", date(2026, 4, 11), 1411, {**pk, "arrival": 1000})               # implausible arrival
+    # N13: mandi D, Tomato/Hybrid: only 5 positive arrivals, so even a huge one is kept.
+    th = {"commodity": "Tomato", "variety": "Hybrid"}
+    for d in range(1, 5):
+        yield ("D", date(2026, 4, d), 900 + d, th)
+    yield ("D", date(2026, 4, 5), 905, {**th, "arrival": 1000})                 # kept (< 10 reports)
     yield ("A", date(2026, 5, 31), 300,                                         # N10
            {"commodity": "Wheat", "variety": "Lokwan", "price_unit": "Rs./Bundle",
             "arr_unit": "Bundle"})
