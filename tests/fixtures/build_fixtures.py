@@ -18,12 +18,19 @@ OLD_MANDIS = {
     "B": (*MH, "Oldpur", 999, "Beta", 10002, 20.0, 74.5),
     "C": (*MH, "Nashik", 516, "Gamma", 10003, 20.0, 75.5),
     "E": ("Karnataka", 29, "Belagavi", 555, "Echo", 10005, 16.0, 74.5),
+    # F1/F2: the same physical mandi under two old codes (same state, district, name)
+    "F1": (*MH, "Nashik", 516, "Zulu", 10006, 25.0, 80.0),
+    "F2": (*MH, "Nashik", 516, "Zulu", 10007, 25.0, 80.0),
+    # Y1/Y2: same name in two DIFFERENT districts -> two mandis
+    "Y1": (*MH, "Nashik", 516, "Yankee", 10008, 21.0, 74.0),
+    "Y2": (*MH, "Pune", 521, "Yankee", 10009, 18.5, 73.8),
 }
 NEW_MANDIS = {
     "A": (*MH, "Nashik", 516, "Alpha Apmc", 1001, "", ""),
     "B": (*MH, "Nashik", 516, "Beta APMC", 1002, 20.0, 74.5),
     "C": (*MH, "Nashik", 516, "Gamma", 1003, 20.0, 75.5),
     "D": (*MH, "Nashik", 516, "Delta Market Yard", 1004, "", ""),
+    "F": (*MH, "Nashik", 516, "Zulu Apmc", 1006, "", ""),
 }
 COMMODITY_ID = {"Onion": 1, "Tomato": 2, "Potato": 3, "Wheat": 4}
 
@@ -60,6 +67,17 @@ def _old_specs():
     yield ("A", date(2025, 10, 20), 1900, {"price_unit": "Rs/Number", "arr_unit": "Nos"})  # O5
     yield ("A", date(2025, 10, 21), 0, {"lo": 0, "hi": 0})                      # O6
     yield ("A", date(2025, 10, 22), 1500, {"lo": 2000, "hi": 1000})             # O7
+    pot = {"commodity": "Potato", "variety": "Jyoti"}
+    # O8: Zulu under two old codes. F1 has 3 rows (the representative), F2 has 2; the
+    # 2025-10-20 key collides (F1 wins by lowest source row id).
+    yield ("F1", date(2025, 10, 18), 1500, pot)
+    yield ("F1", date(2025, 10, 19), 1510, pot)
+    yield ("F1", date(2025, 10, 20), 1520, pot)
+    yield ("F2", date(2025, 10, 20), 1520, pot)
+    yield ("F2", date(2025, 10, 21), 1530, pot)
+    # O9: Yankee in two districts, one row each
+    yield ("Y1", date(2025, 10, 20), 1600, pot)
+    yield ("Y2", date(2025, 10, 20), 1700, pot)
 
 
 def _new_specs():
@@ -86,6 +104,7 @@ def _new_specs():
     yield ("A", date(2026, 5, 10), 1800, pot)                                   # N9
     yield ("B", date(2026, 5, 31), 1700, pot)
     yield ("C", date(2026, 5, 31), 1900, pot)
+    yield ("F", date(2026, 5, 1), 1550, pot)                                    # N11: Zulu Apmc
     yield ("A", date(2026, 5, 31), 300,                                         # N10
            {"commodity": "Wheat", "variety": "Lokwan", "price_unit": "Rs./Bundle",
             "arr_unit": "Bundle"})

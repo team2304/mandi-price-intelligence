@@ -3,7 +3,7 @@ import run_pipeline
 
 def test_late_rejects(db):
     rows = dict(db.execute("select reason, count(*) from staging.rejected_rows group by reason").fetchall())
-    assert rows["implausible_price"] == 1 and rows["duplicate"] == 1
+    assert rows["implausible_price"] == 1 and rows["duplicate"] == 2   # N4 (new) + Zulu's colliding old key (O8)
 
 
 def test_every_raw_row_is_loaded_or_rejected(db):
@@ -28,7 +28,7 @@ def test_rebuild_is_idempotent(db, fixture_paths):      # Review Focus 5
 
 def test_late_reject_identities(db):
     ids = db.execute("""select reason, source, source_row_id from staging.rejected_rows
-                        where reason in ('implausible_price','duplicate') order by reason""").fetchall()
+                        where reason in ('implausible_price','duplicate') and source = 'new' order by reason""").fetchall()
     imp = db.execute("""select r.id::bigint from staging.raw_new r
                         where r.modal_price = '230000'""").fetchall()
     assert len(imp) == 1
