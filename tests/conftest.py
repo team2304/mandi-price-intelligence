@@ -12,13 +12,19 @@ from run_pipeline import build  # noqa: E402
 
 
 @pytest.fixture(scope="session")
-def db(tmp_path_factory):
+def fixture_paths(tmp_path_factory):
+    """The (old_csv, new_csv) fixture files the db fixture is built from."""
+    return write_fixtures(tmp_path_factory.mktemp("fixtures"))
+
+
+@pytest.fixture(scope="session")
+def db(fixture_paths):
     """Autocommit connection to a freshly built fixture database."""
     name = os.environ.get("MANDI_TEST_DB", "mandi_test")
     with connect("postgres", autocommit=True) as admin:
         admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
         admin.execute(f'CREATE DATABASE "{name}"')
-    old_csv, new_csv = write_fixtures(tmp_path_factory.mktemp("fixtures"))
+    old_csv, new_csv = fixture_paths
     conn = connect(name, autocommit=True)
     build(conn, old_csv, new_csv)
     yield conn

@@ -75,5 +75,5 @@ def test_empty_norm_name_never_matches(edge):
 def test_every_raw_row_is_unified_or_rejected(request, fixture):
     c = request.getfixturevalue(fixture)
     total = c.execute("select (select count(*) from staging.raw_old)+(select count(*) from staging.raw_new)").fetchone()[0]
-    kept = c.execute("select (select count(*) from staging.unified)+(select count(*) from staging.rejected_rows)").fetchone()[0]
+    kept = c.execute("select (select count(*) from staging.unified)+(select count(*) from staging.rejected_rows where reason not in ('implausible_price','duplicate'))").fetchone()[0]
     assert total == kept

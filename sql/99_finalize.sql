@@ -1,0 +1,29 @@
+-- Final step: refresh every materialized view in the analytics schema (none may exist
+-- yet), ANALYZE the core tables, and expose staging.load_report with the row accounting
+-- (raw rows, rejects by reason, rows loaded). Step names are stable for ordering.
+
+DO $$
+DECLARE mv record;
+BEGIN
+  FOR mv IN SELECT schemaname, matviewname FROM pg_matviews WHERE schemaname = 'analytics' LOOP
+    EXECUTE format('REFRESH MATERIALIZED VIEW %I.%I', mv.schemaname, mv.matviewname);
+  END LOOP;
+END
+$$;
+
+ANALYZE core.price_daily;
+ANALYZE core.mandi;
+ANALYZE core.commodity;
+ANALYZE core.variety;
+ANALYZE core.district;
+ANALYZE core.state;
+
+CREATE VIEW staging.load_report AS
+SELECT 'raw_old'::text AS step, count(*)::bigint AS n FROM staging.raw_old
+UNION ALL
+SELECT 'raw_new', count(*) FROM staging.raw_new
+UNION ALL
+-- one row per reject reason
+SELECT 'rejected:' || reason, count(*) FROM staging.rejected_rows GROUP BY reason
+UNION ALL
+SELECT 'loaded:price_daily', count(*) FROM core.price_daily;
