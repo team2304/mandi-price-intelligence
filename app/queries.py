@@ -17,7 +17,8 @@ def data_max_date(conn):
 
 
 def commodities(conn):
-    return _df(conn, "SELECT commodity_id, commodity_name FROM core.commodity ORDER BY commodity_name")
+    """Crops, most recently reported first (so the default selection has data)."""
+    return _df(conn, "SELECT commodity_id, commodity_name FROM analytics.commodities_by_activity()")
 
 
 def varieties(conn, commodity_id):
@@ -25,15 +26,10 @@ def varieties(conn, commodity_id):
                [commodity_id])
 
 
-def mandis_with_location(conn):
-    """Mandis usable as a home mandi (those with coordinates), labelled 'Mandi, District, State'."""
-    return _df(conn, """
-        SELECT m.mandi_id, m.mandi_name || ', ' || d.district_name || ', ' || s.state_name AS label
-        FROM core.mandi m
-        JOIN core.district d USING (district_id)
-        JOIN core.state s USING (state_id)
-        WHERE m.latitude IS NOT NULL AND m.longitude IS NOT NULL
-        ORDER BY label""")
+def mandis_with_location(conn, commodity_id):
+    """Mandis usable as a home mandi (with coordinates), labelled 'Mandi, District, State',
+    most active for this crop first."""
+    return _df(conn, "SELECT mandi_id, label FROM analytics.home_mandis_for(%s::int)", [commodity_id])
 
 
 def states(conn):

@@ -1,0 +1,19 @@
+def test_commodities_by_activity_most_reports_first(db):
+    rows = db.execute("select * from analytics.commodities_by_activity()").fetchall()
+    assert rows[0][1] == "Onion" and rows[0][2] == 22
+    assert [r[2] for r in rows] == sorted((r[2] for r in rows), reverse=True)
+    assert len(rows) == 3
+
+
+def test_commodities_by_activity_includes_zero_report_crops_last(db):
+    rows = db.execute("select * from analytics.commodities_by_activity('2020-01-01')").fetchall()
+    assert len(rows) == 3 and all(r[2] == 0 for r in rows)
+    assert [r[1] for r in rows] == sorted(r[1] for r in rows)
+
+
+def test_home_mandis_for_onion(db):
+    rows = db.execute("select * from analytics.home_mandis_for(analytics.commodity_id('Onion'))").fetchall()
+    labels = [r[1] for r in rows]
+    assert not any("Delta" in l for l in labels)
+    assert rows[0][2] == 7 and labels[0].startswith("Alpha Apmc")
+    assert [r[2] for r in rows] == sorted((r[2] for r in rows), reverse=True)

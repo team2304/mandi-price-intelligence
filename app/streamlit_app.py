@@ -9,6 +9,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import pandas as pd  # noqa: E402
 import psycopg  # noqa: E402
 import queries as q  # noqa: E402
 from db import connect  # noqa: E402
@@ -43,19 +44,20 @@ as_of = q.data_max_date(conn)
 st.title("Mandi Price Intelligence")
 st.caption(f"Prices as of {as_of.day} {as_of.strftime('%B %Y')} (snapshot)")
 
+cdf = cached("commodities")  # crops, most active first
+
 tab_sell, tab_alerts, tab_trends = st.tabs(["Where to sell", "Price alerts", "Trends"])
 
 # ---------------------------------------------------------------- Where to sell
 with tab_sell:
-    crops = cached("commodities")
-    mandis = cached("mandis_with_location")
     c1, c2, c3 = st.columns(3)
     with c1:
-        crop_id = pick("Crop", crops, "commodity_id", "commodity_name", "ws_crop")
+        crop_id = pick("Crop", cdf, "commodity_id", "commodity_name", "ws_crop")
+    mandis = cached("mandis_with_location", crop_id) if crop_id is not None else cdf.iloc[0:0]
     with c3:
         home_id = pick("Home mandi", mandis, "mandi_id", "label", "ws_home")
     with c2:
-        vdf = cached("varieties", crop_id) if crop_id is not None else crops.iloc[0:0]
+        vdf = cached("varieties", crop_id) if crop_id is not None else cdf.iloc[0:0]
         dv = cached("default_variety", crop_id, home_id) if crop_id is not None and home_id is not None else None
         variety_id = pick("Variety", vdf, "variety_id", "variety_name", f"ws_var_{crop_id}_{home_id}", dv)
     r1, r2 = st.columns(2)
@@ -76,7 +78,7 @@ with tab_sell:
                 st.info(f"No reports in the last 7 days for this crop within {radius} km.")
             else:
                 top = res.iloc[0]
-                if top["net_gain"] is not None and top["net_gain"] > 0:
+                if pd.notna(top["net_gain"]) and top["net_gain"] > 0:
                     st.success(f"Selling at {top['mandi_name']} instead of your home mandi = "
                                f"+\u20b9{float(top['net_gain']):,.0f}/quintal")
                 else:
@@ -85,7 +87,7 @@ with tab_sell:
                 base = {"home_mandi": "your home mandi's latest price",
                         "district_median": "the median latest price in your home district "
                                            "(home mandi has no recent price)"}.get(src, "n/a")
-                st.caption(f"Baseline: {base} = \u20b9{top['baseline_price']}/quintal.")
+                st.caption(f"Baseline: {base} = \u20b9{float(top['baseline_price']):,.0f}/quintal.")
                 st.dataframe(res, hide_index=True, width="stretch")
 
 # ---------------------------------------------------------------- Price alerts
@@ -96,7 +98,6 @@ with tab_alerts:
         state_id = st.selectbox("State", [None] + sdf["state_id"].tolist(),
                                 format_func=lambda i: "All states" if i is None else dict(zip(sdf["state_id"], sdf["state_name"]))[i],
                                 key="al_state")
-    cdf = cached("commodities")
     with a2:
         alert_crop = st.selectbox("Crop", [None] + cdf["commodity_id"].tolist(),
                                   format_func=lambda i: "All crops" if i is None else dict(zip(cdf["commodity_id"], cdf["commodity_name"]))[i],

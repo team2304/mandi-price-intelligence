@@ -26,8 +26,12 @@ def test_lookups(db):
     assert q.default_variety(db, cid, mid) == vid
 
 
+def test_commodities_most_active_first(db):
+    assert q.commodities(db).iloc[0]["commodity_name"] == "Onion"
+
+
 def test_mandis_with_location_excludes_delta(db):
-    df = q.mandis_with_location(db)
+    df = q.mandis_with_location(db, _ids(db)[0])
     assert isinstance(df, pd.DataFrame)
     assert not df["label"].str.contains("Delta").any()
     assert df["label"].str.contains("Alpha Apmc").any()
@@ -38,6 +42,9 @@ def test_where_to_sell_first_is_beta(db):
     df = q.where_to_sell(db, cid, vid, mid, 100, 0)
     assert isinstance(df, pd.DataFrame)
     assert df.iloc[0]["mandi_name"] == "Beta APMC"
+    assert df.iloc[0]["net_gain"] == 300
+    assert df.iloc[0]["baseline_price"] == 2000
+    assert df.iloc[0]["baseline_source"] == "home_mandi"
 
 
 def test_where_to_sell_home_without_location_raises(db):
@@ -48,7 +55,10 @@ def test_where_to_sell_home_without_location_raises(db):
 
 
 def test_price_alerts_one_row(db):
-    assert len(q.price_alerts(db)) == 1
+    df = q.price_alerts(db)
+    assert len(df) == 1
+    row = df.iloc[0]
+    assert (row["mandi_name"], row["direction"], row["z_score"]) == ("Alpha Apmc", "spike", Decimal("6.88"))
 
 
 def test_trend_yoy_row(db):
