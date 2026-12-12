@@ -16,14 +16,16 @@ with params as (  -- resolve as_of once
     select m.mandi_id, m.district_id, m.latitude::float8 as lat, m.longitude::float8 as lon
     from core.mandi m where m.mandi_id = p_home_mandi_id
 ), recent as (  -- every report of this crop in the last 30 days (as_of-29 .. as_of)
+    -- date bounds are scalar subqueries, not a join to params: a join condition would be applied
+    -- above price_ref's window function and force a full scan of price_daily
     select p.mandi_id, p.price_date, p.modal_price
-    from analytics.price_ref p, params
+    from analytics.price_ref p
     where p.commodity_id = p_commodity_id and p.variety_id = p_variety_id
-      and p.price_date between params.as_of - 29 and params.as_of
+      and p.price_date between (select as_of from params) - 29 and (select as_of from params)
 ), latest as (  -- latest price per mandi within the last 7 days (as_of-6 .. as_of)
     select distinct on (r.mandi_id) r.mandi_id, r.price_date, r.modal_price
-    from recent r, params
-    where r.price_date >= params.as_of - 6
+    from recent r
+    where r.price_date >= (select as_of from params) - 6
     order by r.mandi_id, r.price_date desc
 ), avg30 as (  -- 30-day mean modal price per mandi
     select r.mandi_id, avg(r.modal_price) as avg_modal from recent r group by r.mandi_id
