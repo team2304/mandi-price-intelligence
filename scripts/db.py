@@ -20,7 +20,10 @@ import psycopg  # noqa: E402
 DSN = os.environ.get("MANDI_DSN", "host=localhost port=5432 dbname=mandi user=postgres password=postgres")
 
 
-def connect(**kwargs) -> psycopg.Connection:
+def connect(dbname: str | None = None, **kwargs) -> psycopg.Connection:
+    """Connect using MANDI_DSN; `dbname` overrides the DSN's database."""
+    if dbname is not None:
+        kwargs["dbname"] = dbname
     return psycopg.connect(DSN, **kwargs)
 
 

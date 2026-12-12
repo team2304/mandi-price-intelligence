@@ -1,0 +1,5 @@
+psycopg
+pandas
+pytest
+duckdb
+streamlit

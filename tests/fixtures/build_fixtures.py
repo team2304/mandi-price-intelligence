@@ -1,0 +1,118 @@
+"""Writes the small, hand-checkable CSV fixtures used by every SQL test."""
+import csv
+from datetime import date, timedelta
+from pathlib import Path
+
+OLD_HEADER = ("id,report_date,state_name,state_code,district_name,district_code,market_center,"
+              "market_code,latitude,longitude,commodity_type,commodity_name,variety,origin,"
+              "arrival_quantity,arrivals_unit,min_price,max_price,modal_price,price_unit").split(",")
+NEW_HEADER = ("id,date,state_name,state_code,district_name,district_code,market_center_name,"
+              "market_center_code,category,year_of_establishment,latitude,longitude,commodity_name,"
+              "commodity_id,variety,grade,arrival_quantity,arrival_units,min_price,max_price,"
+              "modal_price,price_unit").split(",")
+
+MH = ("Maharashtra", 27)
+# key -> (state, district name, district code, market name, market code, lat, lon)
+OLD_MANDIS = {
+    "A": (*MH, "Nashik", 516, "Alpha", 10001, 20.0, 74.0),
+    "B": (*MH, "Oldpur", 999, "Beta", 10002, 20.0, 74.5),
+    "C": (*MH, "Nashik", 516, "Gamma", 10003, 20.0, 75.5),
+    "E": ("Karnataka", 29, "Belagavi", 555, "Echo", 10005, 16.0, 74.5),
+}
+NEW_MANDIS = {
+    "A": (*MH, "Nashik", 516, "Alpha Apmc", 1001, "", ""),
+    "B": (*MH, "Nashik", 516, "Beta APMC", 1002, 20.0, 74.5),
+    "C": (*MH, "Nashik", 516, "Gamma", 1003, 20.0, 75.5),
+    "D": (*MH, "Nashik", 516, "Delta Market Yard", 1004, "", ""),
+}
+COMMODITY_ID = {"Onion": 1, "Tomato": 2, "Potato": 3, "Wheat": 4}
+
+
+def _old_row(i, mandi, d, modal, *, commodity="Onion", variety="Red", arrival=1,
+             lo=None, hi=None, price_unit="Rs/Quintal", arr_unit="Tonnes"):
+    st, sc, dn, dc, mn, mc, lat, lon = OLD_MANDIS[mandi]
+    lo = modal - 100 if lo is None else lo
+    hi = modal + 100 if hi is None else hi
+    return [i, d.isoformat(), st, sc, dn, dc, mn, mc, lat, lon, "Vegetables", commodity,
+            variety, "", arrival, arr_unit, lo, hi, modal, price_unit]
+
+
+def _new_row(i, mandi, d, modal, *, commodity="Onion", variety="Red", grade="Faq", arrival=10,
+             lo=None, hi=None, price_unit="Rs./Quintal", arr_unit="Metric Tonnes"):
+    st, sc, dn, dc, mn, mc, lat, lon = NEW_MANDIS[mandi]
+    lo = modal - 100 if lo is None else lo
+    hi = modal + 100 if hi is None else hi
+    return [i, d.isoformat(), st, sc, dn, dc, mn, mc, "APMC", 1970, lat, lon, commodity,
+            COMMODITY_ID[commodity], variety, grade, arrival, arr_unit, lo, hi, modal, price_unit]
+
+
+def _old_specs():
+    # O1: A, Onion/Red, 15th of every month 2024-01 .. 2025-10
+    for y in (2024, 2025):
+        for m in range(1, 13):
+            if y == 2025 and m > 10:
+                break
+            base = 1000 + 100 * m
+            yield ("A", date(y, m, 15), base if y == 2024 else round(1.1 * base), {})
+    yield ("E", date(2025, 7, 15), 2000, {"arrival": 3})                       # O2
+    yield ("B", date(2025, 10, 20), 2000, {})                                   # O3
+    yield ("C", date(2025, 10, 20), 2100, {})                                   # O4
+    yield ("A", date(2025, 10, 20), 1900, {"price_unit": "Rs/Number", "arr_unit": "Nos"})  # O5
+    yield ("A", date(2025, 10, 21), 0, {"lo": 0, "hi": 0})                      # O6
+    yield ("A", date(2025, 10, 22), 1500, {"lo": 2000, "hi": 1000})             # O7
+
+
+def _new_specs():
+    may = [date(2026, 5, d) for d in range(1, 32)]
+    for d in may:                                                               # N1
+        for k, p in (("A", 2000), ("B", 2300), ("C", 2600)):
+            yield (k, d, p, {})
+    yield ("D", date(2026, 5, 31), 2500, {})                                    # N2
+    yield ("A", date(2026, 5, 31), 1500, {"grade": "Local", "arrival": 50})     # N3
+    yield ("A", date(2026, 5, 31), 2000, {})                                    # N4 duplicate of N1
+    yield ("B", date(2026, 5, 20), 230000,
+           {"variety": "White", "lo": 229000, "hi": 231000})                    # N5
+    tom = {"commodity": "Tomato", "variety": "Local"}
+    for d in may[:30]:                                                          # N6
+        yield ("A", d, 1000 if d.day % 2 else 1100, tom)
+    yield ("A", date(2026, 5, 31), 1400, tom)
+    for d in may[24:30]:                                                        # N7
+        yield ("B", d, 1000, tom)
+    yield ("B", date(2026, 5, 31), 3000, tom)
+    for d in may[:30]:                                                          # N8
+        yield ("C", d, 1200, tom)
+    yield ("C", date(2026, 5, 31), 1500, tom)
+    pot = {"commodity": "Potato", "variety": "Jyoti"}
+    yield ("A", date(2026, 5, 10), 1800, pot)                                   # N9
+    yield ("B", date(2026, 5, 31), 1700, pot)
+    yield ("C", date(2026, 5, 31), 1900, pot)
+    yield ("A", date(2026, 5, 31), 300,                                         # N10
+           {"commodity": "Wheat", "variety": "Lokwan", "price_unit": "Rs./Bundle",
+            "arr_unit": "Bundle"})
+
+
+def _rows(specs, make):
+    return [make(i, k, d, p, **kw) for i, (k, d, p, kw) in enumerate(specs, start=1)]
+
+
+OLD_ROWS = _rows(_old_specs(), _old_row)
+NEW_ROWS = _rows(_new_specs(), _new_row)
+FIXTURE_OLD_ROWS = len(OLD_ROWS)
+FIXTURE_NEW_ROWS = len(NEW_ROWS)
+
+
+def _write(path: Path, header, rows):
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def write_fixtures(dir: Path) -> tuple[Path, Path]:
+    """Write old_fixture.csv and new_fixture.csv into `dir`; return their paths."""
+    dir = Path(dir)
+    dir.mkdir(parents=True, exist_ok=True)
+    old, new = dir / "old_fixture.csv", dir / "new_fixture.csv"
+    _write(old, OLD_HEADER, OLD_ROWS)
+    _write(new, NEW_HEADER, NEW_ROWS)
+    return old, new
