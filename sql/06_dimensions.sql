@@ -21,12 +21,12 @@ WITH raw_names AS (
 )
 SELECT DISTINCT ON (key) key, disp FROM counted ORDER BY key, n DESC, disp;
 
+-- Commodity group = most common old-file commodity_type, aggregated in a single pass.
 INSERT INTO core.commodity (commodity_name, commodity_group)
-SELECT d.disp,
-       (SELECT mode() WITHIN GROUP (ORDER BY u.commodity_group) FROM staging.unified u
-         WHERE u.commodity_name = d.key AND u.commodity_group IS NOT NULL)
+SELECT d.disp, g.grp
 FROM commodity_display d
-WHERE d.key IN (SELECT DISTINCT commodity_name FROM staging.unified)
+JOIN (SELECT commodity_name AS key, mode() WITHIN GROUP (ORDER BY commodity_group) AS grp
+      FROM staging.unified GROUP BY commodity_name) g ON g.key = d.key
 ORDER BY d.disp;
 
 -- Variety display name = most common original casing within the commodity.
@@ -65,7 +65,7 @@ WITH combos AS (
 SELECT source, state_code, mandi_code,
        (array_agg(mandi_name ORDER BY n DESC, mandi_name))[1] AS mandi_name,
        (array_agg(district_code ORDER BY n DESC, district_code))[1] AS district_code,
-       (array_agg(district_name ORDER BY n DESC, district_name))[1] AS district_name,
+       (array_agg(district_name ORDER BY n DESC, district_name) FILTER (WHERE district_name IS NOT NULL))[1] AS district_name,
        -- most frequent non-null coordinate pair
        (array_agg(latitude ORDER BY n DESC, latitude) FILTER (WHERE latitude IS NOT NULL))[1] AS latitude,
        (array_agg(longitude ORDER BY n DESC, latitude, longitude) FILTER (WHERE latitude IS NOT NULL))[1] AS longitude,

@@ -18,11 +18,19 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT CASE WHEN core.to_num($1) BETWEEN -2147483648 AND 2147483647 THEN round(core.to_num($1))::int END
 $$;
 
--- ISO dates only (YYYY-MM-DD with a valid month and day); anything else is NULL.
+-- ISO dates only (YYYY-MM-DD), years 2000-2100; impossible dates such as 2025-02-30
+-- and malformed text return NULL instead of raising (the row then becomes missing_key).
 CREATE FUNCTION core.to_date_safe(t text) RETURNS date
-LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
-  SELECT CASE WHEN btrim($1) ~ '^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$'
-              THEN btrim($1)::date END
+LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $$
+DECLARE d date;
+BEGIN
+  IF btrim(t) !~ '^\d{4}-\d{2}-\d{2}$' THEN RETURN NULL; END IF;
+  d := btrim(t)::date;
+  IF d < DATE '2000-01-01' OR d > DATE '2100-12-31' THEN RETURN NULL; END IF;
+  RETURN d;
+EXCEPTION WHEN others THEN
+  RETURN NULL;
+END
 $$;
 
 -- Normalised matching key for commodity and variety names.
@@ -69,7 +77,7 @@ SELECT * FROM old_rows UNION ALL SELECT * FROM new_rows;
 CREATE TEMP TABLE classified ON COMMIT DROP AS
 SELECT t.*,
        CASE
-         WHEN price_date IS NULL OR state_code IS NULL OR state_name IS NULL OR district_code IS NULL
+         WHEN price_date IS NULL OR state_code IS NULL OR state_name IS NULL OR district_code IS NULL OR district_name IS NULL
               OR mandi_code IS NULL OR mandi_name IS NULL OR commodity_raw IS NULL OR variety_raw IS NULL
               THEN 'missing_key'
          WHEN price_unit IS NULL OR price_unit NOT IN ('rs./quintal', 'rs/quintal') THEN 'non_quintal_unit'
