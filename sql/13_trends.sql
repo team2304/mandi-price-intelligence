@@ -4,7 +4,7 @@
 -- arrivals are all 0/NULL the plain average of modal prices is used instead.
 -- The MVs are created WITH DATA (00_schemas drops the schema on rebuild); 99_finalize refreshes them.
 
--- state-level monthly aggregate. Kept as the per-state monthly series (README, dashboard per-state view);
+-- state-level monthly aggregate (spec F3's monthly per-state aggregates). Kept as the per-state monthly series (README, dashboard per-state view);
 -- state_ranking below deliberately reads price_ref instead, because it accepts arbitrary day-level
 -- date ranges that a monthly MV cannot answer.
 CREATE MATERIALIZED VIEW analytics.mv_monthly_state AS

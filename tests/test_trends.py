@@ -35,7 +35,11 @@ def test_yoy_null_without_prior_year(db):                 # Review Focus 4
     assert yoy_row(db, "2024-03-01")["yoy_pct"] is None
 
 def test_gap_months_present_with_null(db):
-    assert yoy_row(db, "2025-12-01")["wavg_modal"] is None   # no data Nov 2025 – Apr 2026
+    # no data Nov 2025 - Apr 2026: every gap month must exist as a row, with NULL wavg_modal
+    for m in ["2025-11-01", "2025-12-01", "2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01"]:
+        rows = _rows(db, f"select * from analytics.trend_yoy({ONION_RED}) where month = %s", [m])
+        assert len(rows) == 1, m
+        assert rows[0]["wavg_modal"] is None, m
 
 def test_seasonality(db):
     m3 = [r for r in seasonality(db) if r["calendar_month"] == 3][0]
