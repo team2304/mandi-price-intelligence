@@ -7,12 +7,11 @@
 --      then the lowest source_row_id; the others are rejected.
 -- Everything else is inserted into core.price_daily in one INSERT ... SELECT.
 -- Implausible arrivals are NOT a reject: the price row is kept but arrival_tonnes is set to NULL
--- when arrival_tonnes > 20x the median positive arrival of the same (mandi_id, commodity_id) and
--- that pair has at least 10 positive-arrival reports (among the rows being loaded). Such outliers
--- (e.g. 24,110 t at one mandi) would otherwise distort arrival-weighted averages. The number of
--- nulled arrivals is kept in staging.nulled_arrivals and shown in staging.load_report.
--- staging.unified commodity_name / variety hold lower-case keys; they are matched to the
--- core display names with core.name_key(), as documented in 05_unify.sql.
+-- when arrival_tonnes > 20x a reference median (among the rows being loaded, positive arrivals only):
+--   - the median of the same (mandi_id, commodity_id), if that pair has at least 10 positive arrivals;
+--   - otherwise the commodity's national median (the pair is too small to judge itself).
+-- Such outliers (e.g. 24,110 t at one mandi) would otherwise distort arrival-weighted averages.
+-- The number of nulled arrivals is kept in staging.nulled_arrivals and shown in staging.load_report.
 
 -- Fresh tables have no statistics; without them the planner picks nested loops on 26M rows.
 ANALYZE staging.unified;
@@ -62,30 +61,41 @@ SELECT source, source_row_id, 'duplicate',
 FROM ranked
 WHERE rn > 1;
 
--- One median positive arrival per (mandi, commodity), computed in a single GROUP BY over the rows
--- about to be loaded; pairs with fewer than 10 positive arrivals are not judged at all.
-CREATE TEMP TABLE arrival_medians ON COMMIT DROP AS
-SELECT mandi_id, commodity_id,
-       percentile_cont(0.5) WITHIN GROUP (ORDER BY arrival_tonnes)::numeric AS median_arrival
-FROM ranked
-WHERE rn = 1 AND arrival_tonnes > 0
-GROUP BY mandi_id, commodity_id
-HAVING count(*) >= 10;
-ANALYZE arrival_medians;
+-- Arrival cap per (mandi, commodity): 20x the pair's own median when it has >= 10 positive arrivals,
+-- else 20x the commodity's national median. Medians come from single GROUP BYs over the rows to be loaded.
+CREATE TEMP TABLE arrival_caps ON COMMIT DROP AS
+WITH pair AS (  -- positive-arrival count and median per (mandi, commodity)
+    SELECT mandi_id, commodity_id, count(*) AS n,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY arrival_tonnes)::numeric AS median_arrival
+    FROM ranked
+    WHERE rn = 1 AND arrival_tonnes > 0
+    GROUP BY mandi_id, commodity_id
+), national AS (  -- national median positive arrival per commodity
+    SELECT commodity_id,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY arrival_tonnes)::numeric AS median_arrival
+    FROM ranked
+    WHERE rn = 1 AND arrival_tonnes > 0
+    GROUP BY commodity_id
+)
+SELECT p.mandi_id, p.commodity_id,
+       20 * CASE WHEN p.n >= 10 THEN p.median_arrival ELSE nat.median_arrival END AS cap
+FROM pair p
+JOIN national nat USING (commodity_id);
+ANALYZE arrival_caps;
 
 INSERT INTO core.price_daily (price_date, mandi_id, commodity_id, variety_id, grade,
                               arrival_tonnes, min_price, max_price, modal_price)
 SELECT r.price_date, r.mandi_id, r.commodity_id, r.variety_id, r.grade,
-       -- arrival above 20x the pair's median becomes NULL; the price row stays
-       CASE WHEN r.arrival_tonnes > 20 * am.median_arrival THEN NULL ELSE r.arrival_tonnes END,
+       -- arrival above the cap becomes NULL; the price row stays
+       CASE WHEN r.arrival_tonnes > ac.cap THEN NULL ELSE r.arrival_tonnes END,
        r.min_price, r.max_price, r.modal_price
 FROM ranked r
-LEFT JOIN arrival_medians am USING (mandi_id, commodity_id)
+LEFT JOIN arrival_caps ac USING (mandi_id, commodity_id)
 WHERE r.rn = 1;
 
 -- Count of nulled arrivals, read by staging.load_report (99_finalize.sql).
 CREATE TABLE staging.nulled_arrivals AS
 SELECT count(*)::bigint AS n
 FROM ranked r
-JOIN arrival_medians am USING (mandi_id, commodity_id)
-WHERE r.rn = 1 AND r.arrival_tonnes > 20 * am.median_arrival;
+JOIN arrival_caps ac USING (mandi_id, commodity_id)
+WHERE r.rn = 1 AND r.arrival_tonnes > ac.cap;

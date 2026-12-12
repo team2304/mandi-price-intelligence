@@ -26,3 +26,12 @@ def test_varieties_by_activity_most_rows_first(db):
     pid = db.execute("select analytics.commodity_id('Potato')").fetchone()[0]
     names = [r[1] for r in db.execute("select * from analytics.varieties_by_activity(%s)", [pid]).fetchall()]
     assert names == ["Pukhraj", "Jyoti"]   # Pukhraj 11 rows (N12) > Jyoti 10
+
+
+def test_varieties_by_activity_counts_non_increasing(db):
+    for crop in ("Onion", "Potato", "Tomato"):
+        cid = db.execute("select analytics.commodity_id(%s)", [crop]).fetchone()[0]
+        counts = [r[0] for r in db.execute("""
+            select (select count(*) from core.price_daily p where p.variety_id = a.variety_id)
+            from analytics.varieties_by_activity(%s) a""", [cid]).fetchall()]
+        assert counts == sorted(counts, reverse=True)

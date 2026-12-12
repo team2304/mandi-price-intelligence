@@ -111,11 +111,20 @@ def _new_specs():
     for d in range(1, 11):
         yield ("D", date(2026, 4, d), 1400 + d, pk)
     yield ("D", date(2026, 4, 11), 1411, {**pk, "arrival": 1000})               # implausible arrival
-    # N13: mandi D, Tomato/Hybrid: only 5 positive arrivals, so even a huge one is kept.
+    # N13: mandi F (Zulu Apmc), Tomato/Hybrid: 7 positive arrivals (< 10), so the national Tomato median (10 t,
+    # cap 200 t) applies: exactly 200 is kept (strict >), 150 is kept, 1000 is nulled.
     th = {"commodity": "Tomato", "variety": "Hybrid"}
     for d in range(1, 5):
-        yield ("D", date(2026, 4, d), 900 + d, th)
-    yield ("D", date(2026, 4, 5), 905, {**th, "arrival": 1000})                 # kept (< 10 reports)
+        yield ("F", date(2026, 4, d), 900 + d, th)
+    yield ("F", date(2026, 4, 5), 905, {**th, "arrival": 200})                  # exactly 20x: kept
+    yield ("F", date(2026, 4, 6), 906, {**th, "arrival": 1000})                 # nulled
+    yield ("F", date(2026, 4, 7), 907, {**th, "arrival": 150})                  # below cap: kept
+    # N14: mandi D, Tomato/Cherry: exactly 10 positive arrivals, so the pair's OWN rule applies:
+    # nine of 1 t (median 1, cap 20) and one of 30 t -> nulled (the national cap of 200 would keep it).
+    tc = {"commodity": "Tomato", "variety": "Cherry"}
+    for d in range(1, 10):
+        yield ("D", date(2026, 4, d), 800 + d, {**tc, "arrival": 1})
+    yield ("D", date(2026, 4, 10), 810, {**tc, "arrival": 30})
     yield ("A", date(2026, 5, 31), 300,                                         # N10
            {"commodity": "Wheat", "variety": "Lokwan", "price_unit": "Rs./Bundle",
             "arr_unit": "Bundle"})
