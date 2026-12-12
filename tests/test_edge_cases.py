@@ -77,3 +77,14 @@ def test_every_raw_row_is_unified_or_rejected(request, fixture):
     total = c.execute("select (select count(*) from staging.raw_old)+(select count(*) from staging.raw_new)").fetchone()[0]
     kept = c.execute("select (select count(*) from staging.unified)+(select count(*) from staging.rejected_rows where reason not in ('implausible_price','duplicate'))").fetchone()[0]
     assert total == kept
+
+
+def test_to_date_safe_survives_parallel_plans(db):
+    """Regression: a plpgsql EXCEPTION handler turned valid dates into NULL in parallel workers."""
+    with db.transaction():
+        for g in ("parallel_setup_cost", "parallel_tuple_cost", "min_parallel_table_scan_size"):
+            db.execute(f"set local {g} = 0")
+        db.execute("""create temp table t2 on commit drop as
+            select 'old' s, core.to_date_safe(report_date) d from staging.raw_old
+            union all select 'new', core.to_date_safe(date) from staging.raw_new""")
+        assert db.execute("select count(*) from t2 where d is null").fetchone()[0] == 0

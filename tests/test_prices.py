@@ -19,5 +19,29 @@ def test_rows_land_in_year_partitions(db):
 
 def test_rebuild_is_idempotent(db, fixture_paths):      # Review Focus 5
     before = db.execute("select step, n from staging.load_report order by step").fetchall()
+    checksum = "select md5(string_agg(t::text, '|' order by t::text)) from core.price_daily t"
+    sum_before = db.execute(checksum).fetchone()[0]
     run_pipeline.build(db, *fixture_paths)
     assert db.execute("select step, n from staging.load_report order by step").fetchall() == before
+    assert db.execute(checksum).fetchone()[0] == sum_before
+
+
+def test_late_reject_identities(db):
+    ids = db.execute("""select reason, source, source_row_id from staging.rejected_rows
+                        where reason in ('implausible_price','duplicate') order by reason""").fetchall()
+    imp = db.execute("""select r.id::bigint from staging.raw_new r
+                        where r.modal_price = '230000'""").fetchall()
+    assert len(imp) == 1
+    assert ids[0] == ("duplicate", "new", ids[0][2]) and ids[1] == ("implausible_price", "new", imp[0][0])
+    # N4 is the later of the two identical new rows for A / Onion Red / 2026-05-31 / Faq
+    both = db.execute("""select r.id::bigint from staging.raw_new r
+                         where r.date = '2026-05-31' and r.market_center_name = 'Alpha Apmc'
+                           and lower(r.commodity_name) = 'onion' and r.variety = 'Red'
+                           and r.grade = 'Faq' and r.modal_price = '2000' order by r.id::bigint""").fetchall()
+    assert len(both) == 2 and ids[0][2] == both[1][0]
+    kept = db.execute("""select count(*) from core.price_daily p
+        join core.mandi m using (mandi_id) join core.commodity c using (commodity_id)
+        join core.variety v using (variety_id)
+        where p.price_date = '2026-05-31' and m.mandi_name ilike 'alpha%' and c.commodity_name ilike 'onion'
+          and v.variety_name ilike 'red' and p.grade = 'Faq' and p.modal_price = 2000""").fetchone()[0]
+    assert kept == 1

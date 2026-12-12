@@ -20,17 +20,19 @@ $$;
 
 -- ISO dates only (YYYY-MM-DD), years 2000-2100; impossible dates such as 2025-02-30
 -- and malformed text return NULL instead of raising (the row then becomes missing_key).
+-- Plain SQL with no EXCEPTION block: a plpgsql handler opens a subtransaction, which
+-- fails inside parallel workers and silently turned valid dates into NULL.
 CREATE FUNCTION core.to_date_safe(t text) RETURNS date
-LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $$
-DECLARE d date;
-BEGIN
-  IF btrim(t) !~ '^\d{4}-\d{2}-\d{2}$' THEN RETURN NULL; END IF;
-  d := btrim(t)::date;
-  IF d < DATE '2000-01-01' OR d > DATE '2100-12-31' THEN RETURN NULL; END IF;
-  RETURN d;
-EXCEPTION WHEN others THEN
-  RETURN NULL;
-END
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  -- Nested CASEs guarantee evaluation order, so no cast or make_date sees an invalid value.
+  SELECT CASE WHEN btrim($1) ~ '^\d{4}-\d{2}-\d{2}$' THEN
+    (SELECT CASE WHEN p.y BETWEEN 2000 AND 2100 AND p.m BETWEEN 1 AND 12 THEN
+              (SELECT CASE WHEN p.d BETWEEN 1 AND extract(day FROM make_date(p.y, p.m, 1) + interval '1 month - 1 day')::int
+                           THEN make_date(p.y, p.m, p.d) END)
+            END
+     FROM (SELECT substr(btrim($1), 1, 4)::int AS y, substr(btrim($1), 6, 2)::int AS m,
+                  substr(btrim($1), 9, 2)::int AS d) p)
+  END
 $$;
 
 -- Normalised matching key for commodity and variety names.
