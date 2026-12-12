@@ -11,11 +11,11 @@ LANGUAGE sql STABLE AS $$
         select coalesce(p_as_of, analytics.data_max_date()) as as_of
     ),
     scoped as (
-        -- only [as_of - 30, as_of] is read, so the window below scans 31 days of data, not the whole table
+        -- only [as_of - 30, as_of] is read, so the window below scans 31 days of data, not the whole table;
+        -- the bounds are scalar subqueries (not a cross join) so the planner can push them below price_ref's window
         select r.*
         from analytics.price_ref r
-        cross join params
-        where r.price_date between params.as_of - 30 and params.as_of
+        where r.price_date between (select as_of from params) - 30 and (select as_of from params)
           and (p_commodity_id is null or r.commodity_id = p_commodity_id)
     ),
     stats as (
