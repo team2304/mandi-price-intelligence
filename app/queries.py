@@ -26,6 +26,11 @@ def varieties(conn, commodity_id):
                [commodity_id])
 
 
+def varieties_by_activity(conn, commodity_id):
+    """Varieties of a crop, most price reports first (Trends default is the first row)."""
+    return _df(conn, "SELECT variety_id, variety_name FROM analytics.varieties_by_activity(%s::int)", [commodity_id])
+
+
 def mandis_with_location(conn, commodity_id):
     """Mandis usable as a home mandi (with coordinates), labelled 'Mandi, District, State',
     most active for this crop first."""

@@ -1,5 +1,6 @@
 -- Dashboard lookups: ordering helpers so the dashboard's default selections show data.
 --   analytics.commodities_by_activity(as_of)          crops ordered by price reports in [as_of-6, as_of]
+--   analytics.varieties_by_activity(commodity_id)     varieties of a crop ordered by price_daily rows (Trends default)
 --   analytics.home_mandis_for(commodity_id, as_of)    mandis with coordinates, ordered by that crop's reports
 
 CREATE FUNCTION analytics.commodities_by_activity(p_as_of date DEFAULT NULL)
@@ -40,4 +41,21 @@ LANGUAGE sql STABLE AS $$
     LEFT JOIN recent rc USING (mandi_id)
     WHERE m.latitude IS NOT NULL AND m.longitude IS NOT NULL   -- no coordinates: cannot be a home mandi
     ORDER BY coalesce(rc.n, 0) DESC, 2
+$$;
+
+-- varieties of one crop, most price_daily rows first (ties by name); the Trends tab defaults to the first
+CREATE FUNCTION analytics.varieties_by_activity(p_commodity_id int)
+RETURNS TABLE(variety_id int, variety_name text)
+LANGUAGE sql STABLE AS $$
+    WITH activity AS (  -- price_daily rows per variety of this crop
+        SELECT p.variety_id, count(*) AS n
+        FROM core.price_daily p
+        WHERE p.commodity_id = p_commodity_id
+        GROUP BY p.variety_id
+    )
+    SELECT v.variety_id, v.variety_name
+    FROM core.variety v
+    LEFT JOIN activity a USING (variety_id)
+    WHERE v.commodity_id = p_commodity_id
+    ORDER BY coalesce(a.n, 0) DESC, v.variety_name
 $$;

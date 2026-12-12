@@ -26,6 +26,11 @@ def test_lookups(db):
     assert q.default_variety(db, cid, mid) == vid
 
 
+def test_varieties_by_activity(db):
+    cid = _ids(db)[0]
+    assert q.varieties_by_activity(db, cid).iloc[0]["variety_name"] == "Red"
+
+
 def test_commodities_most_active_first(db):
     assert q.commodities(db).iloc[0]["commodity_name"] == "Onion"
 

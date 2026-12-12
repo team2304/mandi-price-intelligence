@@ -17,3 +17,12 @@ def test_home_mandis_for_onion(db):
     assert not any("Delta" in l for l in labels)
     assert rows[0][2] == 7 and labels[0].startswith("Alpha Apmc")
     assert [r[2] for r in rows] == sorted((r[2] for r in rows), reverse=True)
+
+
+def test_varieties_by_activity_most_rows_first(db):
+    cid = db.execute("select analytics.commodity_id('Onion')").fetchone()[0]
+    rows = db.execute("select * from analytics.varieties_by_activity(%s)", [cid]).fetchall()
+    assert [r[1] for r in rows] == ["Red", "White"]        # Red has hundreds of rows, White one (rejected -> 0)
+    pid = db.execute("select analytics.commodity_id('Potato')").fetchone()[0]
+    names = [r[1] for r in db.execute("select * from analytics.varieties_by_activity(%s)", [pid]).fetchall()]
+    assert names == ["Pukhraj", "Jyoti"]   # Pukhraj 11 rows (N12) > Jyoti 10

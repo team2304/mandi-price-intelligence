@@ -107,10 +107,13 @@ with tab_alerts:
         st.info("No unusual prices today for this selection.")
     else:
         def colour(row):
-            bg = "background-color: #ffd6d6" if row["direction"] == "spike" else "background-color: #d6e4ff"
-            return [bg] * len(row)
+            bg = "#ffd6d6" if row["direction"] == "spike" else "#d6e4ff"
+            return [f"background-color: {bg}; color: #1a1a1a"] * len(row)
         st.caption("Spikes (red) and crashes (blue): modal price at least 2 standard deviations from the 30-day mean.")
-        st.dataframe(alerts.style.apply(colour, axis=1), hide_index=True, width="stretch")
+        # presentation only: prices, 30-day mean/sd and z-score shown with 2 decimals
+        two_dp = ["modal_price", "mean_30d", "sd_30d", "z_score"]
+        styled = alerts.style.apply(colour, axis=1).format({c: "{:.2f}" for c in two_dp})
+        st.dataframe(styled, hide_index=True, width="stretch")
 
 # ---------------------------------------------------------------- Trends
 with tab_trends:
@@ -118,7 +121,7 @@ with tab_trends:
     with t1:
         t_crop = pick("Crop", cdf, "commodity_id", "commodity_name", "tr_crop")
     with t2:
-        tvdf = cached("varieties", t_crop) if t_crop is not None else cdf.iloc[0:0]
+        tvdf = cached("varieties_by_activity", t_crop) if t_crop is not None else cdf.iloc[0:0]
         t_var = pick("Variety", tvdf, "variety_id", "variety_name", f"tr_var_{t_crop}")
     if t_crop is None or t_var is None:
         st.info("Pick a crop and variety.")
