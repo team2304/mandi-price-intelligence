@@ -52,15 +52,6 @@ from db import connect  # noqa: E402
 FAR = date(2027, 1, 15)   # as_of far after the fixture data, so only the rows inserted by a test are in any window
 
 
-@pytest.fixture
-def tx(db):
-    """Non-autocommit connection to the test DB; everything a test inserts is rolled back."""
-    conn = connect(os.environ.get("MANDI_TEST_DB", "mandi_test"), autocommit=False)
-    yield conn
-    conn.rollback()
-    conn.close()
-
-
 def _ids(conn, home):
     cid = conn.execute("select analytics.commodity_id('Onion')").fetchone()[0]
     vid = conn.execute("select analytics.variety_id('Onion','Red')").fetchone()[0]

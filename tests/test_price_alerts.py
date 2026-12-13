@@ -1,6 +1,9 @@
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
+
+FAR = date(2027, 1, 15)   # as_of far after the fixture data, so only the rows a test inserts are in any window
 
 
 def alerts(db, commodity=None, state=None):
@@ -31,6 +34,17 @@ def test_filters(db):
     assert alerts(db, state="Karnataka") == []
 
 
-@pytest.mark.skip(reason="no fixture series drops sharply on any as_of; crash path shares the spike code (z <= 0 -> 'crash') and the fixture must not change")
-def test_crash_classified(db):
-    pass
+def test_crash_classified(tx):
+    # rolled-back series: 12 days alternating 1000/1100 (n = 12, sd > 0), then a modal far below the mean
+    cid = tx.execute("select analytics.commodity_id('Onion')").fetchone()[0]
+    vid = tx.execute("select analytics.variety_id('Onion','Red')").fetchone()[0]
+    did = tx.execute("select district_id from core.district limit 1").fetchone()[0]
+    mid = tx.execute("insert into core.mandi (district_id, mandi_name) values (%s, 'Crashville') returning mandi_id", [did]).fetchone()[0]
+    for k in range(1, 13):
+        modal = 1000 if k % 2 else 1100
+        tx.execute("insert into core.price_daily values (%s,%s,%s,%s,'Faq',10,%s,%s,%s)",
+                   [FAR - timedelta(k), mid, cid, vid, modal - 100, modal + 100, modal])
+    tx.execute("insert into core.price_daily values (%s,%s,%s,%s,'Faq',10,400,600,500)", [FAR, mid, cid, vid])
+    rows = tx.execute("select mandi_name, direction, n_obs, z_score from analytics.price_alerts(%s)", [FAR]).fetchall()
+    assert [(r[0], r[1], r[2]) for r in rows] == [("Crashville", "crash", 12)]
+    assert rows[0][3] < -2

@@ -43,3 +43,12 @@ def sample_db():
     build(conn, root / "data/sample/old_sample.csv", root / "data/sample/new_sample.csv")
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def tx(db):
+    """Non-autocommit connection to the test DB; everything a test inserts is rolled back."""
+    conn = connect(db.info.dbname, autocommit=False)
+    yield conn
+    conn.rollback()
+    conn.close()
