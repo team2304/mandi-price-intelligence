@@ -16,7 +16,7 @@
   gap: 10px;
 }
 
-/* Field box as in the mockup: small uppercase label over the value. */
+/* Field box layout: small uppercase label over the value. */
 .alerts-filter {
   position: relative;
   display: flex;

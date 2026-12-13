@@ -1,7 +1,7 @@
 # Performance evidence (full data, 26.1M rows)
 
 > Dated note (2026-12-13): the "before" plans and timings in section 2 were captured on an earlier build of the data
-> (before the mandi-grouping and arrival-outlier rules, commits 403f88f, 6e413b9 and 4b654e6). The load numbers
+> (before the mandi-grouping and arrival-outlier rules). The load numbers
 > (section 1) and the "after" plans and timings are from the current build, rebuilt from scratch on the same day.
 
 All numbers below come from the files in `docs/perf/` (`full_load.txt`, `before_*.txt`, `after_*.txt`),
