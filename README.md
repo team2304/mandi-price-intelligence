@@ -409,3 +409,12 @@ Attribution License (ODC-BY). The raw files are downloaded by `scripts/download_
 committed; `data/sample/` is a small derived subset.
 
 **Attribution (required by ODC-BY):** Data from Agmarknet, Government of India, via India Data Portal.
+
+## Team
+
+- **Harshith Sakhamuri** ([@harshithsakhamuri](https://github.com/harshithsakhamuri))
+- **Basha sk** ([@Basha495](https://github.com/Basha495))
+
+## Licence
+
+Code: MIT, see [LICENSE](LICENSE). The data keeps its own ODC-BY licence (see above).
