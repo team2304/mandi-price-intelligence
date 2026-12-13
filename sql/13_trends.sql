@@ -2,7 +2,8 @@
 -- from analytics.price_ref) and the functions on top of them: year-over-year change,
 -- seasonality and state ranking. Averages are weighted by arrival_tonnes; when a group's
 -- arrivals are all 0/NULL the plain average of modal prices is used instead.
--- The MVs are created WITH DATA (00_schemas drops the schema on rebuild); 99_finalize refreshes them.
+-- The MVs are created WITH NO DATA (00_schemas drops the schema on rebuild); 99_finalize populates them
+-- once, after ANALYZE of the core tables, so they are built a single time with fresh statistics.
 
 -- state-level monthly aggregate (spec F3's monthly per-state aggregates). Kept as the per-state monthly series (README, dashboard per-state view);
 -- state_ranking below deliberately reads price_ref instead, because it accepts arbitrary day-level
@@ -18,7 +19,8 @@ SELECT date_trunc('month', p.price_date)::date AS month,
 FROM analytics.price_ref p
 JOIN core.mandi m USING (mandi_id)
 JOIN core.district d USING (district_id)
-GROUP BY 1, 2, 3, 4;
+GROUP BY 1, 2, 3, 4
+WITH NO DATA;
 
 -- national monthly aggregate, computed from price_ref rows (not from state averages)
 CREATE MATERIALIZED VIEW analytics.mv_monthly_national AS
@@ -30,7 +32,8 @@ SELECT date_trunc('month', p.price_date)::date AS month,
        coalesce(sum(p.arrival_tonnes), 0) AS total_arrival_tonnes,
        count(*)::int AS n_reports
 FROM analytics.price_ref p
-GROUP BY 1, 2, 3;
+GROUP BY 1, 2, 3
+WITH NO DATA;
 
 CREATE INDEX ON analytics.mv_monthly_state (commodity_id, variety_id, month);
 CREATE INDEX ON analytics.mv_monthly_national (commodity_id, variety_id, month);
@@ -91,6 +94,7 @@ LANGUAGE sql STABLE AS $$
     GROUP BY s.state_name
   )
   SELECT ps.state_name, ps.wavg_modal,
+         -- state_name is in the ORDER BY, so ties never occur and rank() behaves like row_number()
          (rank() OVER (ORDER BY ps.wavg_modal DESC, ps.state_name))::int,
          (ntile(4) OVER (ORDER BY ps.wavg_modal DESC, ps.state_name))::int
   FROM per_state ps

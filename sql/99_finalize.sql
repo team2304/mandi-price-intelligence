@@ -1,6 +1,13 @@
--- Final step: refresh every materialized view in the analytics schema (none may exist
--- yet), ANALYZE the core tables, and expose staging.load_report with the row accounting
+-- Final step: ANALYZE the core tables, then populate every materialized view in the analytics
+-- schema (they are created WITH NO DATA; none may exist yet), and expose staging.load_report with the row accounting
 -- (raw rows, rejects by reason, rows loaded). Step names are stable for ordering.
+
+ANALYZE core.price_daily;
+ANALYZE core.mandi;
+ANALYZE core.commodity;
+ANALYZE core.variety;
+ANALYZE core.district;
+ANALYZE core.state;
 
 DO $$
 DECLARE mv record;
@@ -10,13 +17,6 @@ BEGIN
   END LOOP;
 END
 $$;
-
-ANALYZE core.price_daily;
-ANALYZE core.mandi;
-ANALYZE core.commodity;
-ANALYZE core.variety;
-ANALYZE core.district;
-ANALYZE core.state;
 
 CREATE VIEW staging.load_report AS
 SELECT 'raw_old'::text AS step, count(*)::bigint AS n FROM staging.raw_old
