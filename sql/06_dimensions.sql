@@ -12,7 +12,8 @@
 -- Mandi matching: a new-file mandi matches an old group with the same state_code
 -- and the same non-empty core.norm_name. With several old candidate groups, the same
 -- district_code is also required; if it is still not exactly one, the mandi stays
--- unmatched. A group claimed by more than one new mandi matches none of them.
+-- unmatched. A group claimed by more than one new mandi matches none of them, unless exactly one
+-- claimant has the same F&V flag as the old group (see "Final pairs" below).
 -- core.mandi_map rows override the automatic match (an old code in the map stands for
 -- its whole group). The new file's district and coordinates win; the old file fills in
 -- missing coordinates.
@@ -139,11 +140,27 @@ SELECT state_code, new_code, old_code FROM overrides
 UNION ALL
 SELECT state_code, new_code, old_code FROM auto WHERE k = 1;
 
--- Final pairs: an old group claimed by more than one new mandi is ambiguous, so none match it.
+-- Final pairs. An old group claimed by exactly one new mandi matches it. When several new mandis claim
+-- the same old group (typically "X Apmc" and "X(F&V) Apmc" against an old "X (F&V)", because norm_name drops
+-- f&v), the F&V flag breaks the tie: a mandi "is F&V" when its raw name contains the word f&v
+-- (case-insensitive). If exactly one claimant has the same flag as the old group's representative it
+-- matches; otherwise no claimant matches.
 CREATE TEMP TABLE pairs ON COMMIT DROP AS
-SELECT state_code, new_code, old_code FROM (
-    SELECT p.*, count(*) OVER (PARTITION BY state_code, old_code) AS old_claims FROM pair_candidates p
-) x WHERE old_claims = 1;
+WITH claims AS (
+    -- Each candidate pair with its claim count and whether the F&V flags agree.
+    SELECT p.state_code, p.new_code, p.old_code,
+           count(*) OVER (PARTITION BY p.state_code, p.old_code) AS old_claims,
+           ((n.mandi_name ~* '\mf&v\M') = (o.mandi_name ~* '\mf&v\M')) AS same_fv
+    FROM pair_candidates p
+    JOIN src_mandi n ON n.source = 'new' AND n.state_code = p.state_code AND n.mandi_code = p.new_code
+    JOIN src_mandi o ON o.source = 'old' AND o.state_code = p.state_code AND o.mandi_code = p.old_code
+), ranked AS (
+    -- How many claimants of the same old group agree on the F&V flag.
+    SELECT c.*, count(*) FILTER (WHERE same_fv) OVER (PARTITION BY state_code, old_code) AS n_same_fv
+    FROM claims c
+)
+SELECT state_code, new_code, old_code FROM ranked
+WHERE old_claims = 1 OR (same_fv AND n_same_fv = 1);
 
 -- Every mandi entity: matched pair, new only, or old only.
 CREATE TEMP TABLE mandi_entity ON COMMIT DROP AS

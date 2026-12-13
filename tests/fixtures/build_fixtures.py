@@ -24,6 +24,8 @@ OLD_MANDIS = {
     # Y1/Y2: same name in two DIFFERENT districts -> two mandis
     "Y1": (*MH, "Nashik", 516, "Yankee", 10008, 21.0, 74.0),
     "Y2": (*MH, "Pune", 521, "Yankee", 10009, 18.5, 73.8),
+    # K: an F&V mandi in the old file; the new file has both "Kilo Apmc" and "Kilo(F&V) Apmc"
+    "K": (*MH, "Nashik", 516, "Kilo (F&V)", 10010, 22.0, 75.0),
 }
 NEW_MANDIS = {
     "A": (*MH, "Nashik", 516, "Alpha Apmc", 1001, "", ""),
@@ -31,6 +33,8 @@ NEW_MANDIS = {
     "C": (*MH, "Nashik", 516, "Gamma", 1003, 20.0, 75.5),
     "D": (*MH, "Nashik", 516, "Delta Market Yard", 1004, "", ""),
     "F": (*MH, "Nashik", 516, "Zulu Apmc", 1006, "", ""),
+    "K1": (*MH, "Nashik", 516, "Kilo Apmc", 1007, "", ""),
+    "K2": (*MH, "Nashik", 516, "Kilo(F&V) Apmc", 1008, "", ""),
 }
 COMMODITY_ID = {"Onion": 1, "Tomato": 2, "Potato": 3, "Wheat": 4}
 
@@ -78,6 +82,8 @@ def _old_specs():
     # O9: Yankee in two districts, one row each
     yield ("Y1", date(2025, 10, 20), 1600, pot)
     yield ("Y2", date(2025, 10, 20), 1700, pot)
+    # O10: Kilo (F&V), one row (an old group that two new mandis claim by normalised name)
+    yield ("K", date(2025, 10, 20), 1400, pot)
 
 
 def _new_specs():
@@ -130,12 +136,19 @@ def _new_specs():
             "arr_unit": "Bundle"})
 
 
+def _extra_new_specs():
+    # N15: Kilo Apmc and Kilo(F&V) Apmc, one April row each (outside every analytics window)
+    pk = {"commodity": "Potato", "variety": "Pukhraj"}
+    yield ("K1", date(2026, 4, 2), 1450, pk)
+    yield ("K2", date(2026, 4, 2), 1460, pk)
+
+
 def _rows(specs, make):
     return [make(i, k, d, p, **kw) for i, (k, d, p, kw) in enumerate(specs, start=1)]
 
 
 OLD_ROWS = _rows(_old_specs(), _old_row)
-NEW_ROWS = _rows(_new_specs(), _new_row)
+NEW_ROWS = _rows(list(_new_specs()) + list(_extra_new_specs()), _new_row)
 FIXTURE_OLD_ROWS = len(OLD_ROWS)
 FIXTURE_NEW_ROWS = len(NEW_ROWS)
 

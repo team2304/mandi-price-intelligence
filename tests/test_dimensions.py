@@ -17,8 +17,8 @@ def test_new_only_mandi_kept_without_location(db):
     assert mandi(db, "delta")[:2] == (None, None)
 
 def test_mandi_counts(db):
-    assert db.execute("select count(*) from core.mandi").fetchone()[0] == 8
-    assert db.execute("select * from staging.mandi_match_report").fetchone() == (4, 1, 3)
+    assert db.execute("select count(*) from core.mandi").fetchone()[0] == 10
+    assert db.execute("select * from staging.mandi_match_report").fetchone() == (5, 2, 3)
 
 def test_early_rejects(db):
     rows = dict(db.execute("select reason, count(*) from staging.rejected_rows group by reason").fetchall())
@@ -54,3 +54,11 @@ def test_same_name_in_different_districts_is_not_grouped(db):
     rows = db.execute("""select d.lgd_code, m.old_code from core.mandi m join core.district d using (district_id)
                          where core.norm_name(m.mandi_name) = 'yankee' order by 1""").fetchall()
     assert rows == [(516, "10008"), (521, "10009")]
+
+
+def test_fv_flag_breaks_tie_when_two_new_mandis_claim_one_old_group(db):
+    # Old "Kilo (F&V)" is claimed by new "Kilo Apmc" and "Kilo(F&V) Apmc" (same normalised name).
+    # Only the new mandi whose F&V flag equals the old group's matches; the other stays new-only.
+    rows = dict(db.execute("""select new_code, old_code from core.mandi
+                              where core.norm_name(mandi_name) = 'kilo'""").fetchall())
+    assert rows == {"1008": "10010", "1007": None}
