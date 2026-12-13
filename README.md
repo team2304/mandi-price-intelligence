@@ -103,9 +103,11 @@ Prices are stored in Rs per quintal and arrivals in tonnes. `price_daily` has a 
 
 ## Questions, queries, results
 
-The examples below were run on the full data (`as_of` = 2026-05-31, the latest loaded day). Crop:
-Onion (variety "Other", the default variety: the one with the most arrivals at the home mandi in the last 90 days). Home mandi: Lasalgaon
-Apmc in Nashik, Maharashtra, India's largest onion market.
+The examples below were run on the full data (`as_of` = 2026-05-31, the latest loaded day). The
+numeric ids in the calls (crop 270, variety 1074, mandi 2895 and so on) are surrogate keys of this
+particular build; look them up by name with `analytics.commodity_id('Onion')`,
+`analytics.variety_id('Onion', 'Unhali')` or `core.mandi`, and expect different numbers after a
+rebuild from different data.
 
 ### 1. Where should I sell? ([`sql/11_where_to_sell.sql`](sql/11_where_to_sell.sql))
 
@@ -130,20 +132,43 @@ with recent as (  -- every report of this crop in the last 30 days
 )
 ```
 
+Example: Onion, variety Unhali, home mandi Pimpalgaon Baswant(Saykheda) Apmc (Nashik), radius 100 km.
+The home mandi has its own report (1100 Rs/qtl on 2026-05-30), so that is the baseline.
+
 ```sql
-select * from analytics.where_to_sell_core(270, 1065, 2773, 100);  -- Onion, Lasalgaon, 100 km
+select * from analytics.where_to_sell(270, analytics.variety_id('Onion', 'Unhali'), 2895, 100);
 ```
 
-| rank | mandi | district | km | modal (Rs/qtl) | reported | vs own 30-day avg | gain vs baseline (Rs/qtl) |
-|---|---|---|---|---|---|---|---|
-| 1 | Rahata Apmc | Ahilyanagar | 64.1 | 1200 | 2026-05-31 | +46.9% | +3.5 |
-| 2 | Rahuri Apmc | Ahilyanagar | 72.0 | 1000 | 2026-05-31 | +30.9% | -196.5 |
-| 3 | Lasur Station Apmc | Chhatrapati Sambhajinagar | 83.6 | 800 | 2026-05-30 | +29.6% | -396.5 |
+23 mandis are in range; the top five (`price_gain` = modal price minus the baseline; with no transport
+cost, `net_gain` equals `price_gain`):
 
-The baseline here is 1196.5 Rs/qtl (district median, because Lasalgaon itself had no report in the
-7 days before `as_of`). The honest answer on this day is "stay local": only Rahata beats the
-baseline, and by a few rupees. The `vs own 30-day avg` column shows all three are trading well
-above their own recent average.
+| rank | mandi | district | km | modal (Rs/qtl) | reported | vs own 30-day avg | price_gain = net_gain |
+|---|---|---|---|---|---|---|---|
+| 1 | Dindori(Vani) Apmc | Nashik | 37.3 | 1470 | 2026-05-29 | +5.2% | 370 |
+| 2 | Pimpalgaon Apmc | Nashik | 21.0 | 1400 | 2026-05-30 | +14.9% | 300 |
+| 3 | Dindori Apmc | Nashik | 28.1 | 1400 | 2026-05-27 | +16.9% | 300 |
+| 4 | Lasalgaon Apmc | Nashik | 26.9 | 1350 | 2026-05-29 | +14.0% | 250 |
+| 5 | Lasalgaon(Vinchur) Apmc | Nashik | 24.3 | 1300 | 2026-05-30 | +14.0% | 200 |
+
+Now charge 2 Rs per quintal per km for transport (fifth argument). The ranking is by `net_gain`, so
+distance now costs money and the order changes:
+
+```sql
+select * from analytics.where_to_sell(270, analytics.variety_id('Onion', 'Unhali'), 2895, 100, 2);
+```
+
+| rank | mandi | km | modal (Rs/qtl) | price_gain | transport_cost | net_gain |
+|---|---|---|---|---|---|---|
+| 1 | Dindori(Vani) Apmc | 37.3 | 1470 | 370 | 74.61 | 295.39 |
+| 2 | Pimpalgaon Apmc | 21.0 | 1400 | 300 | 41.98 | 258.02 |
+| 3 | Dindori Apmc | 28.1 | 1400 | 300 | 56.11 | 243.89 |
+| 4 | Lasalgaon Apmc | 26.9 | 1350 | 250 | 53.83 | 196.17 |
+| 5 | Lasalgaon(Vinchur) Apmc | 24.3 | 1300 | 200 | 48.68 | 151.32 |
+
+Further down the list distance matters more: Junnar(Otur) Apmc (83.5 km, +200) falls from rank 8 to
+rank 10 (net_gain 32.96), and Devala Apmc (58.1 km, +100) turns negative (-16.19). If the home mandi
+has no recent report, the baseline falls back to the median of the home district's latest prices
+(`baseline_source` says which was used).
 
 ![Where to sell tab](docs/screenshots/where_to_sell.png)
 
@@ -167,16 +192,19 @@ stats as (  -- the RANGE frame excludes the current row, so for the as_of row it
 ```
 
 ```sql
-select * from analytics.price_alerts();  -- 1,270 alerts on 2026-05-31; top 5 by |z|
+select * from analytics.price_alerts();  -- 1,270 alerts on 2026-05-31; top 5 by |z|, names as stored
 ```
 
 | mandi | state | crop | variety | modal | 30-day mean | z | direction |
 |---|---|---|---|---|---|---|---|
-| Dharmapuri (Uzhavar Sandhai) | Tamil Nadu | Elephant Yam | Elephant Yam (Suran) | 6550 | 3457 | 142.49 | spike |
+| Dharmapuri(Uzhavar Sandhai ) | Tamil Nadu | Elephant Yam(Suran)/Amorphophallus | Elephant Yam (Suran) | 6550 | 3457 | 142.49 | spike |
 | Sidhi Apmc | Madhya Pradesh | Wheat | Mill Quality | 2300 | 2627 | -101.47 | crash |
 | Beohari Apmc | Madhya Pradesh | Wheat | Mill Quality | 2300 | 2594 | -53.54 | crash |
-| Karimangalam (Uzhavar Sandhai) | Tamil Nadu | Beetroot | Beetroot | 2750 | 4733 | -28.89 | crash |
+| Karimangalam(Uzhavar Sandhai) | Tamil Nadu | Beetroot | Beetroot | 2750 | 4733 | -28.89 | crash |
 | Palari Apmc | Madhya Pradesh | Wheat | Local | 2310 | 2402 | -27.37 | crash |
+
+Caveat: Tamil Nadu "Uzhavar Sandhai" markets are farmer-to-consumer retail markets, so their prices run
+higher than wholesale APMC yards, and comparisons that mix them with APMC mandis can look inflated.
 
 Very large |z| values come from series with a tiny standard deviation (a mandi that quotes the
 same price for weeks), so the list is ordered by |z| but is best read together with the 30-day mean
@@ -294,7 +322,8 @@ set-based SQL steps (unify, dimensions, prices).
 ## How to run
 
 Requirements: Python 3.12, PostgreSQL 17 running locally, and `psql`. The project was developed on
-Windows with a portable PostgreSQL install.
+Windows with a portable PostgreSQL install (`scripts/db_start.ps1` and `db_stop.ps1` start and stop
+one; set `MANDI_PG_HOME` to the folder that contains `bin\`).
 
 ```bash
 git clone <this repository> mandi && cd mandi
@@ -304,10 +333,16 @@ pip install -r requirements.txt
 
 **Database connection.** `scripts/db.py` reads the DSN from the environment variable `MANDI_DSN`.
 The default (`host=localhost port=5432 dbname=mandi user=postgres password=postgres`) is for local
-development only; set `MANDI_DSN` for anything else and never commit real credentials. On Windows,
-`db.py` also loads PostgreSQL's `libpq.dll` from `PG_BIN` (edit that constant at the top of the file
-if your install is elsewhere) and runs psycopg in pure-Python mode, because the bundled
-`psycopg-binary` DLL is blocked on some Windows setups.
+development only; set `MANDI_DSN` for anything else and never commit real credentials. Optional and
+Windows only: if `MANDI_PG_BIN` points to your PostgreSQL `bin` directory (the one with `libpq.dll`),
+`db.py` loads that signed `libpq.dll` and runs psycopg in pure-Python mode, which works around
+`psycopg-binary`'s DLL being blocked on some Windows setups (Smart App Control). If the variable is
+unset, or on Linux and macOS, nothing is changed and psycopg uses its own implementation.
+
+**`psql` authentication.** The `psql` commands below prompt for the password. To run them
+non-interactively, set `PGPASSWORD` (for example `export PGPASSWORD=postgres`) or create a `.pgpass`
+file. The `postgres`/`postgres` pair is for a local development server only; use your own
+credentials anywhere else.
 
 ### Quick start with the committed sample (a few seconds)
 
@@ -344,11 +379,15 @@ pytest                    # about 10 seconds: builds throwaway databases from fi
 pytest -m "not slow"      # skips the test that builds the sample database
 ```
 
-The tests create and drop their own databases (`mandi_test` and `mandi_test_sample` by default), so the
-PostgreSQL role needs `CREATEDB`. One test is skipped by design (a crash path the fixture cannot exercise).
-Set `MANDI_TEST_DB` to use another name, for example when running two test sessions at once. The
-fixtures encode the edge cases that matter: duplicates, non-quintal units, implausible prices,
-gaps in monthly history, flat price series, mandis without a location, with every analytics function checked against hand-computed values.
+The tests create and drop their own databases, so the PostgreSQL role needs `CREATEDB`:
+`mandi_test` (fixtures) and `mandi_test_sample` (built from `data/sample`) by default. Set
+`MANDI_TEST_DB` to use another base name, for example `mandi_test_a`, which gives `mandi_test_a` and
+`mandi_test_a_sample`; this matters when running two test sessions at once. One test is skipped by
+design (a crash path the fixture cannot exercise).
+
+The fixtures encode the edge cases that matter: duplicates, non-quintal units, implausible prices,
+gaps in monthly history, flat price series and mandis without a location. The analytics functions
+are checked against hand-computed values.
 
 ## Roadmap
 

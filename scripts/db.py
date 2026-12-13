@@ -4,16 +4,18 @@
     with connect() as conn:
         conn.execute("SELECT 1")
 
-Smart App Control blocks psycopg-binary's bundled DLL on this machine, so psycopg
-is forced to its pure-Python mode and uses the signed libpq.dll shipped with
-the portable PostgreSQL install.
+Optional, Windows only: set MANDI_PG_BIN to the PostgreSQL bin directory (the one holding
+libpq.dll). If it exists, psycopg is forced to its pure-Python mode and uses that signed
+libpq.dll; this works around Smart App Control blocking psycopg-binary's bundled DLL.
+On every other setup nothing is changed and psycopg picks its own implementation.
 """
 import os
 
-PG_BIN = r"C:\Users\you\tools\pgsql\bin"
-os.environ.setdefault("PSYCOPG_IMPL", "python")
-os.add_dll_directory(PG_BIN)
-os.environ["PATH"] = PG_BIN + os.pathsep + os.environ.get("PATH", "")
+PG_BIN = os.environ.get("MANDI_PG_BIN")
+if os.name == "nt" and PG_BIN and os.path.isdir(PG_BIN):
+    os.environ.setdefault("PSYCOPG_IMPL", "python")
+    os.add_dll_directory(PG_BIN)
+    os.environ["PATH"] = PG_BIN + os.pathsep + os.environ.get("PATH", "")
 
 import psycopg  # noqa: E402
 
