@@ -179,8 +179,8 @@ select * from analytics.price_alerts();  -- 1,270 alerts on 2026-05-31; top 5 by
 | Palari Apmc | Madhya Pradesh | Wheat | Local | 2310 | 2402 | -27.37 | crash |
 
 Very large |z| values come from series with a tiny standard deviation (a mandi that quotes the
-same price for weeks), so the list is ordered by |z| but is best read together with the price
-change itself. The dashboard shows both.
+same price for weeks), so the list is ordered by |z| but is best read together with the 30-day mean
+and the actual price move. The dashboard shows both.
 
 ![Price alerts tab](docs/screenshots/price_alerts.png)
 
@@ -309,7 +309,7 @@ development only; set `MANDI_DSN` for anything else and never commit real creden
 if your install is elsewhere) and runs psycopg in pure-Python mode, because the bundled
 `psycopg-binary` DLL is blocked on some Windows setups.
 
-### Quick start with the committed sample (about a minute)
+### Quick start with the committed sample (a few seconds)
 
 `data/sample/` holds a real subset (Maharashtra; Onion, Tomato, Potato, Wheat). The pipeline does
 **not** create the database, so create it first:
@@ -340,11 +340,12 @@ Re-running the pipeline against an existing database rebuilds it from scratch.
 ## Tests
 
 ```bash
-pytest                    # builds throwaway databases from fixtures; several minutes
+pytest                    # about 10 seconds: builds throwaway databases from fixtures and from the sample
 pytest -m "not slow"      # skips the test that builds the sample database
 ```
 
-The tests create and drop their own databases (`mandi_test` and `mandi_test_sample` by default).
+The tests create and drop their own databases (`mandi_test` and `mandi_test_sample` by default), so the
+PostgreSQL role needs `CREATEDB`. One test is skipped by design (a crash path the fixture cannot exercise).
 Set `MANDI_TEST_DB` to use another name, for example when running two test sessions at once. The
 fixtures encode the edge cases that matter: duplicates, non-quintal units, implausible prices,
 gaps in monthly history, flat price series, mandis without a location, with every analytics function checked against hand-computed values.
