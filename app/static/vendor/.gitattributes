@@ -1,0 +1,2 @@
+# Keep vendored files byte-identical to upstream (SHA-256 in VERSIONS.md).
+* -text

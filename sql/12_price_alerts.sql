@@ -2,9 +2,12 @@
 -- deviates >= 2 sample standard deviations from the trailing 30-day history.
 --   analytics.price_alerts(as_of, state_id, commodity_id)
 
+DROP FUNCTION IF EXISTS analytics.price_alerts(date, int, int);   -- return type changed
+
 CREATE FUNCTION analytics.price_alerts(p_as_of date DEFAULT NULL, p_state_id int DEFAULT NULL, p_commodity_id int DEFAULT NULL)
 RETURNS TABLE(mandi_id int, mandi_name text, state_name text, commodity_name text, variety_name text,
-              modal_price numeric, mean_30d numeric, sd_30d numeric, z_score numeric, direction text, n_obs int)
+              modal_price numeric, mean_30d numeric, sd_30d numeric, z_score numeric, direction text, n_obs int,
+              pct_vs_mean numeric)
 LANGUAGE sql STABLE AS $$
     with params as (
         -- resolve the as_of default once
@@ -40,7 +43,8 @@ LANGUAGE sql STABLE AS $$
            sc.modal_price, sc.mean_30d, sc.sd_30d,
            round(sc.z, 2) as z_score,
            case when sc.z > 0 then 'spike' else 'crash' end as direction,
-           sc.n_obs::int
+           sc.n_obs::int,
+           round((sc.modal_price - sc.mean_30d) / nullif(sc.mean_30d, 0) * 100, 1) as pct_vs_mean
     from scored sc
     join core.mandi m     on m.mandi_id = sc.mandi_id
     join core.district d  on d.district_id = m.district_id

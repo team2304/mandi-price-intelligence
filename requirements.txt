@@ -2,4 +2,8 @@ psycopg==3.3.10
 pandas==3.0.2
 pytest==9.2.0
 duckdb==2.0.1
-streamlit==1.68.0
+fastapi==0.165.2
+uvicorn==0.55.0
+httpx==0.28.1
+pillow==13.0.0
+websockets==17.4

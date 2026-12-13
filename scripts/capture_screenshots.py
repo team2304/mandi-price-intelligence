@@ -1,103 +1,128 @@
-"""Capture README screenshots and a tab-switching GIF of the running dashboard.
+"""Capture the README screenshots and the walkthrough GIF of the running dashboard.
 
-Usage: start the dashboard (python -m streamlit run app/streamlit_app.py --server.address localhost),
-then run: python scripts/capture_screenshots.py docs/screenshots
-Drives headless Chrome over the DevTools Protocol using tornado's websocket client (already a
-Streamlit dependency), so no extra packages are needed."""
-import asyncio, base64, io, json, os, subprocess, sys, tempfile, time, urllib.request
+Usage: start the server (python app/server.py) on the full `mandi` database, then run
+    python scripts/capture_screenshots.py [docs/screenshots] [--base http://localhost:8000]
+Writes where_to_sell_light.png, where_to_sell_dark.png, price_alerts.png (light), trends.png (dark)
+and dashboard.gif (where to sell light -> dark -> price alerts -> trends, 2.5 s per frame).
+Drives headless Chrome over the DevTools Protocol (scripts/cdp.py)."""
+import argparse
+import asyncio
+import json
+import sys
 from pathlib import Path
-from tornado.websocket import websocket_connect
-from PIL import Image
 
-OUT = Path(sys.argv[1])
-CHROME = os.environ.get("CHROME", r"C:\Program Files\Google\Chrome\Application\chrome.exe")
-PROFILE = tempfile.mkdtemp(prefix="mandi-shots-")
-W, H = 1400, 1000
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cdp import Chrome  # noqa: E402
 
-proc = subprocess.Popen([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars",
-                         f"--window-size={W},{H}", "--remote-debugging-port=9333",
-                         f"--user-data-dir={PROFILE}", "about:blank"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+W, H = 1400, 900
+# The README example: Onion, home market Pimpalgaon Baswant(Saykheda) Apmc, 100 km, variety Unhali.
+CROP, HOME_MANDI_ID, RADIUS, VARIETY = "Onion", 2830, 100, "Unhali"
+TREND_VARIETY = "Other"
 
 
-def targets():
-    for _ in range(50):
-        try:
-            return json.load(urllib.request.urlopen("http://127.0.0.1:9333/json"))
-        except Exception:
-            time.sleep(0.2)
-    raise RuntimeError("no devtools")
+async def choose(page, select_id, text, exact=True):
+    """Pick the <option> whose text is `text` (or starts with it) and fire change."""
+    test = f"o.textContent === {json.dumps(text)}" if exact else f"o.textContent.startsWith({json.dumps(text)})"
+    ok = await page.js(f"""(() => {{
+        const s = document.getElementById({json.dumps(select_id)});
+        const o = [...s.options].find((o) => {test});
+        if (!o) return false;
+        s.value = o.value;
+        s.dispatchEvent(new Event('change', {{ bubbles: true }}));
+        return true;
+    }})()""")
+    if not ok:
+        raise RuntimeError(f"no option {text!r} in #{select_id}")
+    await page.idle()
 
 
-async def main():
-    page = [t for t in targets() if t["type"] == "page"][0]
-    ws = await websocket_connect(page["webSocketDebuggerUrl"], max_message_size=200_000_000)
-    n = 0
+async def set_up_sell(page):
+    await choose(page, "sell-crop", CROP)
+    label = await page.js(f"""(async () => {{
+        const id = document.getElementById('sell-crop').value;
+        const list = await (await fetch('/api/markets?commodity_id=' + id)).json();
+        const m = list.find((m) => Number(m.mandi_id) === {HOME_MANDI_ID});
+        if (!m) return null;
+        const i = document.getElementById('sell-market');
+        i.value = m.label;
+        i.dispatchEvent(new Event('change', {{ bubbles: true }}));
+        return m.label;
+    }})()""")
+    if not label:
+        raise RuntimeError(f"mandi {HOME_MANDI_ID} is not listed for {CROP}")
+    await page.idle()
+    await page.js(f"""(() => {{
+        const r = document.getElementById('sell-radius');
+        r.value = '{RADIUS}';
+        r.dispatchEvent(new Event('input', {{ bubbles: true }}));
+        r.dispatchEvent(new Event('change', {{ bubbles: true }}));
+    }})()""")
+    await page.idle()
+    await choose(page, "sell-variety", f"{VARIETY} ·", exact=False)
+    hero = await page.js("document.querySelector('#view-sell .hero')?.textContent || ''")
+    print(f"home market: {label.strip()} | hero: {hero}")
 
-    async def cmd(method, **params):
-        nonlocal n
-        n += 1
-        my = n
-        await ws.write_message(json.dumps({"id": my, "method": method, "params": params}))
-        while True:
-            msg = json.loads(await ws.read_message())
-            if msg.get("id") == my:
-                if "error" in msg:
-                    raise RuntimeError(msg["error"])
-                return msg.get("result", {})
 
-    async def js(expr):
-        r = await cmd("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=True)
-        return r.get("result", {}).get("value")
+async def settle(page, seconds=2.5):
+    """Wait for data, then for animations, map tiles and the theme transition."""
+    await page.idle()
+    await asyncio.sleep(seconds)
 
-    async def wait_for(expr, timeout=120):
-        t0 = time.time()
-        while time.time() - t0 < timeout:
-            if await js(expr):
-                # let Streamlit finish its rerun (no "Running..." status widget)
-                for _ in range(60):
-                    if not await js("!!document.querySelector('[data-testid=stStatusWidget]')"):
-                        break
-                    await asyncio.sleep(0.5)
-                await asyncio.sleep(2)
-                return True
-            await asyncio.sleep(0.5)
-        raise TimeoutError(expr + ' | PAGE: ' + str(await js('document.body.innerText'))[:1500])
 
-    async def shot(full=False):
-        params = {"format": "png"}
-        if full:
-            h = await js("Math.max(document.body.scrollHeight, ...[...document.querySelectorAll('section, [data-testid=stMain]')].map(e => e.scrollHeight))")
-            await cmd("Emulation.setDeviceMetricsOverride", width=W, height=int(h) + 40, deviceScaleFactor=1, mobile=False)
-            await asyncio.sleep(1.5)
-        r = await cmd("Page.captureScreenshot", **params)
-        if full:
-            await cmd("Emulation.setDeviceMetricsOverride", width=W, height=H, deviceScaleFactor=1, mobile=False)
-        return Image.open(io.BytesIO(base64.b64decode(r["data"]))).convert("RGB")
-
-    await cmd("Page.enable")
-    await cmd("Emulation.setDeviceMetricsOverride", width=W, height=H, deviceScaleFactor=1, mobile=False)
-    await cmd("Page.navigate", url="http://localhost:8501")
-    body = "document.body.innerText"
-    await wait_for(f"/Selling at|already the best option|No reports in the last 7 days|Pick a crop/.test({body})")
+async def main(out, base):
+    out.mkdir(parents=True, exist_ok=True)
     frames = []
-    img = await shot(full=True); img.save(OUT / "where_to_sell.png"); frames.append(await shot())
+    async with Chrome(W, H, port=9333) as page:
+        await page.goto(f"{base}/#sell")
+        await page.js("localStorage.setItem('mandi-theme', 'light')")
+        await page.reload()
+        await page.wait_for("!!document.querySelector('#view-sell .hero, #view-sell .sell-hero-slot .message-card')")
+        await page.idle()
+        await set_up_sell(page)
+        await page.wait_for("document.querySelector('.sell-map-note')?.hidden !== false", timeout=20)
+        await settle(page, 4)  # map tiles
+        (await page.screenshot()).save(out / "where_to_sell_light.png")
+        frames.append(await page.screenshot())
 
-    tabs = [("Price alerts", "/Spikes \\(red\\)|No unusual prices/", "price_alerts.png"),
-            ("Trends", "/State ranking/", "trends.png")]
-    for name, ready, fname in tabs:
-        await js(f"[...document.querySelectorAll('[role=tab]')].find(b => b.innerText.includes('{name}')).click()")
-        await wait_for(f"{ready}.test({body})")
-        if name == "Trends":
-            await asyncio.sleep(4)  # charts render after data arrives
-        img = await shot(full=True); img.save(OUT / fname)
-        frames.append(await shot())
+        await page.js("document.getElementById('theme-toggle').click()")
+        await settle(page, 3)
+        (await page.screenshot()).save(out / "where_to_sell_dark.png")
+        frames.append(await page.screenshot())
+
+        await page.js("document.querySelector('[data-tab=alerts]').click()")
+        await page.wait_for("!!document.querySelector('#view-alerts .alert-card, #view-alerts .alerts-msg .message-card')")
+        await settle(page)
+        frames.append(await page.screenshot())
+
+        await page.js("document.querySelector('[data-tab=trends]').click()")
+        await page.wait_for("document.querySelectorAll('#view-trends canvas').length > 0")
+        await page.idle()
+        await choose(page, "tr-crop", CROP)
+        await choose(page, "tr-variety", TREND_VARIETY)
+        await settle(page, 3)  # chart animations
+        (await page.screenshot(full=True)).save(out / "trends.png")
+        frames.append(await page.screenshot())
+
+        await page.js("document.getElementById('theme-toggle').click()")
+        await page.js("document.querySelector('[data-tab=alerts]').click()")
+        await settle(page, 2)
+        (await page.screenshot()).save(out / "price_alerts.png")  # first rows only
+
+        problems = page.problems()
+        if problems:
+            print("page reported problems:", problems)
+
     frames = [f.resize((W * 3 // 4, H * 3 // 4)) for f in frames]
-    frames[0].save(OUT / "dashboard.gif", save_all=True, append_images=frames[1:], duration=2500, loop=0, optimize=True)
-    ws.close()
+    frames[0].save(out / "dashboard.gif", save_all=True, append_images=frames[1:],
+                   duration=2500, loop=0, optimize=True)
+    for name in ("where_to_sell_light.png", "where_to_sell_dark.png", "price_alerts.png", "trends.png", "dashboard.gif"):
+        print(f"wrote {out / name}")
 
 
-try:
-    asyncio.run(main())
-finally:
-    proc.terminate()
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("out", nargs="?", default="docs/screenshots", type=Path)
+    ap.add_argument("--base", default="http://localhost:8000")
+    args = ap.parse_args()
+    asyncio.run(main(args.out, args.base.rstrip("/")))

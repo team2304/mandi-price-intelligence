@@ -65,3 +65,19 @@ def seasonality(conn, commodity_id, variety_id):
 def state_ranking(conn, commodity_id, variety_id, date_from, date_to):
     return _df(conn, "SELECT * FROM analytics.state_ranking(%s::int, %s::int, %s::date, %s::date)",
                [commodity_id, variety_id, date_from, date_to])
+
+
+def varieties_near(conn, commodity_id, mandi_id, radius_km):
+    """Varieties reported recently within the radius of the home mandi, with market counts."""
+    return _df(conn, "SELECT * FROM analytics.varieties_near(%s::int, %s::int, %s::numeric)",
+               [commodity_id, mandi_id, radius_km])
+
+
+def smallest_radius_with_data(conn, commodity_id, mandi_id):
+    """First radius on the SQL ladder with any variety reported, or None."""
+    return conn.execute("SELECT analytics.smallest_radius_with_data(%s::int, %s::int)",
+                        [commodity_id, mandi_id]).fetchone()[0]
+
+
+def mandi_location(conn, mandi_id):
+    return _df(conn, "SELECT * FROM analytics.mandi_location(%s::int)", [mandi_id])

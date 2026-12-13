@@ -3,12 +3,16 @@
 --   analytics.where_to_sell_core : all logic, plain LANGUAGE sql so EXPLAIN/auto_explain can see inside.
 --   analytics.where_to_sell      : thin plpgsql guard (NULL ids -> empty, home without location -> error).
 
-create or replace function analytics.where_to_sell_core(
+drop function if exists analytics.where_to_sell(int, int, int, numeric, numeric, date);   -- return type changed: CREATE OR REPLACE cannot alter it
+drop function if exists analytics.where_to_sell_core(int, int, int, numeric, numeric, date);
+
+create function analytics.where_to_sell_core(
     p_commodity_id int, p_variety_id int, p_home_mandi_id int,
     p_radius_km numeric default 100, p_cost_per_qtl_km numeric default 0, p_as_of date default null)
 returns table(rank int, mandi_id int, mandi_name text, district_name text, distance_km numeric,
               modal_price numeric, report_date date, vs_30d_avg_pct numeric, price_gain numeric,
-              transport_cost numeric, net_gain numeric, baseline_price numeric, baseline_source text)
+              transport_cost numeric, net_gain numeric, baseline_price numeric, baseline_source text,
+              latitude numeric, longitude numeric)
 language sql stable as $$
 with params as (  -- resolve as_of once
     select coalesce(p_as_of, analytics.data_max_date()) as as_of
@@ -42,6 +46,7 @@ with params as (  -- resolve as_of once
     ) dm on true
 ), candidates as (  -- mandis in range with a recent price; bounding box first, then exact haversine
     select m.mandi_id, m.mandi_name, d.district_name, l.modal_price, l.price_date,
+           m.latitude, m.longitude,
            core.haversine_km(h.lat, h.lon, m.latitude::float8, m.longitude::float8) as dist
     from home h
     join core.mandi m
@@ -54,7 +59,7 @@ with params as (  -- resolve as_of once
     join core.district d on d.district_id = m.district_id
     where core.haversine_km(h.lat, h.lon, m.latitude::float8, m.longitude::float8) <= p_radius_km::float8
 ), scored as (  -- gain, transport cost and trend versus each candidate's own 30-day mean
-    select c.mandi_id, c.mandi_name, c.district_name,
+    select c.mandi_id, c.mandi_name, c.district_name, c.latitude, c.longitude,
            round(c.dist::numeric, 1) as distance_km,
            c.modal_price, c.price_date as report_date,
            round((c.modal_price - a.avg_modal) / nullif(a.avg_modal, 0) * 100, 1) as vs_30d_avg_pct,
@@ -71,17 +76,18 @@ select (row_number() over (order by (s.price_gain - s.transport_cost) desc nulls
        s.mandi_id, s.mandi_name, s.district_name, s.distance_km, s.modal_price, s.report_date,
        s.vs_30d_avg_pct, s.price_gain, s.transport_cost,
        s.price_gain - s.transport_cost as net_gain,
-       s.baseline_price, s.baseline_source
+       s.baseline_price, s.baseline_source, s.latitude, s.longitude
 from scored s
 order by rank
 $$;
 
-create or replace function analytics.where_to_sell(
+create function analytics.where_to_sell(
     p_commodity_id int, p_variety_id int, p_home_mandi_id int,
     p_radius_km numeric default 100, p_cost_per_qtl_km numeric default 0, p_as_of date default null)
 returns table(rank int, mandi_id int, mandi_name text, district_name text, distance_km numeric,
               modal_price numeric, report_date date, vs_30d_avg_pct numeric, price_gain numeric,
-              transport_cost numeric, net_gain numeric, baseline_price numeric, baseline_source text)
+              transport_cost numeric, net_gain numeric, baseline_price numeric, baseline_source text,
+              latitude numeric, longitude numeric)
 language plpgsql stable as $$
 declare
     v_name text; v_lat numeric; v_lon numeric;

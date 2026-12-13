@@ -10,8 +10,9 @@ pipeline. Three analytics functions answer the questions a farmer or trader actu
 2. **Price alerts:** which prices have just spiked or crashed against their own recent history?
 3. **Trends:** how do prices move year over year, through the seasons, and across states?
 
-All business logic lives in `.sql` files under [`sql/`](sql/). Python only runs the SQL files, passes
-parameters and displays results. A small Streamlit dashboard sits on top.
+All business logic lives in `.sql` files under [`sql/`](sql/). Python only runs the SQL files and
+passes parameters through. On top sits **Mandi Khata** (मंडी भाव), a small web dashboard (see
+[The dashboard](#the-dashboard-mandi-khata) below).
 
 ## What this shows
 
@@ -47,14 +48,57 @@ flowchart LR
     V --> F2["price_alerts()"]
     V --> MV["materialized views<br/>monthly state / national"]
     MV --> F3["trend_yoy(), seasonality(),<br/>state_ranking()"]
-    F1 --> UI[Streamlit dashboard]
-    F2 --> UI
-    F3 --> UI
+    F1 --> API["FastAPI JSON API<br/>app/server.py"]
+    F2 --> API
+    F3 --> API
+    API --> UI["Mandi Khata<br/>static page (app/static)"]
 ```
 
 `run_pipeline.py` executes the numbered files in order. Each file runs in its own transaction, and
 every run rebuilds from scratch (`00_schemas.sql` drops and recreates the schemas), so re-running
 gives identical counts and no leftover objects.
+
+## The dashboard: Mandi Khata
+
+**Architecture:** SQL functions (`analytics.*`) → FastAPI JSON API ([`app/server.py`](app/server.py),
+one route per function, parameters passed straight through) → a static page
+([`app/static/`](app/static/), plain ES modules, no build step). Every number on screen, including
+gains, percentage changes and the "try a wider radius" suggestion, is a column computed in SQL; the
+JavaScript only fetches, formats and draws.
+
+Three tabs: **Where to sell** (map, best-price card and ranked markets), **Price alerts** (one card per
+unusual price on the latest day) and **Trends** (year-over-year line, best months to sell, state
+ranking).
+
+Two themes with the same layout, switched by the toggle at the top right. The first visit follows the
+operating system's light/dark setting; an explicit choice is remembered in the browser.
+
+- **Light, "ledger":** a cream account-book page with ruled lines, maroon and gold ink.
+- **Dark, "soil":** dark earth with turmeric highlights and a leaf-green best-price card.
+
+| Light (ledger) | Dark (soil) |
+|---|---|
+| ![Where to sell, light theme](docs/screenshots/where_to_sell_light.png) | ![Where to sell, dark theme](docs/screenshots/where_to_sell_dark.png) |
+
+**Radius-aware variety list.** The variety menu only lists varieties reported within the chosen
+radius in the last 7 days, with how many markets report each (`analytics.varieties_near`). For Onion
+at Pimpalgaon Baswant(Saykheda) Apmc that is only Unhali (5 markets) within 25 km; 4 varieties within
+100 km (Unhali 23 markets, Other 2, Chinchwad 1, Red 1); and 11 within 300 km. The chosen variety is
+kept when the radius or market changes, if it is still reported there; if nothing is reported at all,
+the page offers the smallest radius that has data (`analytics.smallest_radius_with_data`).
+
+**Libraries and map data**, served from [`app/static/vendor/`](app/static/vendor/) (versions, sources and
+checksums in [`VERSIONS.md`](app/static/vendor/VERSIONS.md)):
+
+- [MapLibre GL JS](https://maplibre.org/) 5.24.1, BSD-3-Clause.
+- [Apache ECharts](https://echarts.apache.org/) 6.1.0, Apache-2.0 (its `LICENSE` and `NOTICE` are
+  kept next to it).
+- Basemap tiles from [OpenFreeMap](https://openfreemap.org/) (no API key), shown with the credit the
+  map displays: "OpenFreeMap © OpenMapTiles Data from OpenStreetMap". Map data © OpenStreetMap
+  contributors, under the ODbL. If the tiles cannot load, the map falls back to a plain background
+  in the theme's colour and keeps the markers and the OpenStreetMap credit.
+- Fonts Fraunces, Anek Latin and Tiro Devanagari Hindi from Google Fonts (SIL Open Font Licence); the
+  page stays readable with system fonts if they cannot load.
 
 ## Data model
 
@@ -170,7 +214,7 @@ rank 10 (net_gain 32.96), and Devala Apmc (58.1 km, +100) turns negative (-16.19
 has no recent report, the baseline falls back to the median of the home district's latest prices
 (`baseline_source` says which was used).
 
-![Where to sell tab](docs/screenshots/where_to_sell.png)
+![Where to sell tab](docs/screenshots/where_to_sell_light.png)
 
 ### 2. What just spiked or crashed? ([`sql/12_price_alerts.sql`](sql/12_price_alerts.sql))
 
@@ -360,11 +404,12 @@ psql -U postgres -c "CREATE DATABASE mandi_sample"
 python scripts/run_pipeline.py --source sample --db mandi_sample
 ```
 
-Then open the dashboard against it (PowerShell: `$env:MANDI_DSN = "..."`):
+Then start the dashboard against it (PowerShell: `$env:MANDI_DSN = "..."`) and open
+<http://localhost:8000>:
 
 ```bash
 export MANDI_DSN="host=localhost port=5432 dbname=mandi_sample user=postgres password=postgres"
-python -m streamlit run app/streamlit_app.py
+python app/server.py
 ```
 
 ### Full data (about 20 to 30 minutes, about 5 GB download)
@@ -373,15 +418,18 @@ python -m streamlit run app/streamlit_app.py
 psql -U postgres -c "CREATE DATABASE mandi"
 python scripts/download_data.py            # resumable; verifies size and SHA-256
 python scripts/run_pipeline.py --source full --db mandi
-python -m streamlit run app/streamlit_app.py
+python app/server.py                       # then open http://localhost:8000
 ```
+
+The server binds to `localhost:8000` only. There is no Node or npm step: the page and its libraries
+are static files served by the same process.
 
 Re-running the pipeline against an existing database rebuilds it from scratch.
 
 ## Tests
 
 ```bash
-pytest                    # about 10 seconds: builds throwaway databases from fixtures and from the sample
+pytest                    # about 20 seconds: builds throwaway databases from fixtures and from the sample
 pytest -m "not slow"      # skips the test that builds the sample database
 ```
 
@@ -389,6 +437,14 @@ The tests create and drop their own databases, so the PostgreSQL role needs `CRE
 `mandi_test` (fixtures) and `mandi_test_sample` (built from `data/sample`) by default. Set
 `MANDI_TEST_DB` to use another base name, for example `mandi_test_a`, which gives `mandi_test_a` and
 `mandi_test_a_sample`; this matters when running two test sessions at once.
+
+With the server running, two scripts drive headless Chrome over the DevTools Protocol
+([`scripts/cdp.py`](scripts/cdp.py); set `CHROME` if Chrome is not in its default Windows location):
+
+```bash
+python scripts/smoke_ui.py                 # every tab in both themes, fast radius changes, tiles and fonts blocked, theme persistence
+python scripts/capture_screenshots.py      # regenerates docs/screenshots/ (run against the full data)
+```
 
 The fixtures encode the edge cases that matter: duplicates, non-quintal units, implausible prices,
 gaps in monthly history, flat price series and mandis without a location. The analytics functions

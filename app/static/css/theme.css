@@ -1,0 +1,168 @@
+/* Mandi Khata themes: light = ledger, dark = soil.
+   Every colour lives here as a custom property; views read them with cssVar() for maps and charts.
+   Layout never depends on the theme, only colour and texture do. */
+
+:root {
+  --font-display: "Fraunces", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --font-ui: "Anek Latin", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --font-deva: "Tiro Devanagari Hindi", "Nirmala UI", "Mangal", serif;
+  --theme-speed: .5s;
+  --radius: 12px;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --paper: #f3ead3;
+  --card: #fbf5e4;
+  --ink: #1d2b4a;
+  --muted: #5b6782;
+  --accent: #7b1e22;      /* maroon */
+  --accent-ink: #f6e7c1;  /* text on maroon */
+  --gold: #c9a14a;
+  --good: #2e7d32;
+  --bad: #c0392b;
+  --rule: #c7d3e6;        /* ruled-paper line */
+  --line: #9fb0cc;        /* borders and dividers */
+  --map: #e9dfc4;         /* plain map background when tiles are unavailable */
+  --hero-a: #fbf5e4;
+  --hero-b: #fbf5e4;
+  --shadow: 0 1px 0 rgba(29, 43, 74, .06), 0 10px 26px -14px rgba(29, 43, 74, .35);
+
+  /* top bar */
+  --bar-bg: #7b1e22;
+  --bar-ink: #f6e7c1;
+  --bar-rule-top: #c9a14a;
+  --bar-rule-bottom: #c9a14a;
+  --knob: #f6e7c1;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1f150e;       /* soil */
+  --card: rgba(244, 234, 217, .06);
+  --ink: #f4ead9;
+  --muted: #b9a88f;
+  --accent: #e3a21a;      /* turmeric */
+  --accent-ink: #1f150e;
+  --gold: #e3a21a;
+  --good: #7fb069;        /* leaf */
+  --bad: #e8614f;
+  --rule: transparent;
+  --line: rgba(244, 234, 217, .12);
+  --map: #2a1d13;
+  --hero-a: #3f7d3a;
+  --hero-b: #2c5a29;
+  --shadow: 0 1px 0 rgba(0, 0, 0, .2), 0 14px 30px -16px rgba(0, 0, 0, .7);
+
+  --bar-bg: rgba(31, 21, 14, .78);
+  --bar-ink: #f4ead9;
+  --bar-rule-top: transparent;
+  --bar-rule-bottom: rgba(227, 162, 26, .28);
+  --knob: #e3a21a;
+}
+
+/* ---------- page, textures ---------- */
+
+html {
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: transparent;
+}
+
+/* Two fixed texture layers that cross-fade with the theme (background images cannot transition). */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity var(--theme-speed) ease;
+}
+
+/* Ledger paper: faint blue ruled lines, a red double margin and a little grain. */
+body::before {
+  background-image:
+    linear-gradient(to right,
+      transparent 0 38px,
+      rgba(123, 30, 34, .16) 38px 39px,
+      transparent 39px 42px,
+      rgba(123, 30, 34, .16) 42px 43px,
+      transparent 43px),
+    repeating-linear-gradient(to bottom,
+      transparent 0 27px,
+      rgba(199, 211, 230, .55) 27px 28px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .32 0 0 0 0 .16 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 1;
+}
+
+/* Soil: a fine dot grid with a warm glow from the top. */
+body::after {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, .045) 1px, transparent 1.2px),
+    radial-gradient(120% 70% at 50% -10%, rgba(227, 162, 26, .07), transparent 60%);
+  background-size: 6px 6px, 100% 100%;
+  opacity: 0;
+}
+
+[data-theme="dark"] body::before { opacity: 0; }
+[data-theme="dark"] body::after { opacity: 1; }
+
+/* Ruled-paper surface for lists and panels (lines vanish in dark, where --rule is transparent). */
+.ruled {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 27px, var(--rule) 27px 28px);
+}
+
+/* Smooth colour changes on theme switch. Zero specificity, so any component transition wins.
+   Enabled one frame after load so the first paint never animates. */
+:where(html.theme-ready),
+:where(html.theme-ready) :where(*, *::before, *::after) {
+  transition-property: background-color, color, border-color, outline-color, fill, stroke, box-shadow, opacity;
+  transition-duration: var(--theme-speed);
+  transition-timing-function: ease;
+}
+
+/* ---------- type ---------- */
+
+:where(h1, h2, h3, h4) {
+  margin: 0 0 .5em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.005em;
+  font-variation-settings: "opsz" 48;
+}
+
+[data-theme="dark"] :where(h1, h2, h3, h4) {
+  font-family: var(--font-ui);
+  font-stretch: 80%;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  font-variation-settings: normal;
+}
+
+:where(button, input, select, textarea) { font: inherit; color: inherit; }
+
+::selection { background: color-mix(in srgb, var(--gold) 40%, transparent); }
+
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --theme-speed: 0s; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}

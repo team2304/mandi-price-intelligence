@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mandi Khata · मंडी भाव</title>
+  <meta name="description" content="Where should a farmer sell today? Live mandi prices, price alerts and trends.">
+  <meta name="theme-color" content="#7b1e22">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237b1e22'/%3E%3Cpath d='M8 52h48M8 56h48' stroke='%23c9a14a' stroke-width='2'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='34' font-weight='700' text-anchor='middle' fill='%23f6e7c1'%3E%E2%82%B9%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Web fonts load without blocking first paint: fetched early here, applied by the script below;
+       until then (or if Google Fonts is unreachable) the system-font fallbacks in theme.css show. -->
+  <link rel="preload" as="style" id="fonts-css" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,300..800&family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..600&family=Tiro+Devanagari+Hindi&display=swap">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,300..800&family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..600&family=Tiro+Devanagari+Hindi&display=swap"></noscript>
+  <script>
+    /* Set the theme before first paint so there is no flash; theme.js takes over after load. */
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("mandi-theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") {
+        t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", t);
+      /* Apply the preloaded font stylesheet without blocking render (print media until it loads). */
+      var pre = document.getElementById("fonts-css");
+      if (pre) {
+        var css = document.createElement("link");
+        css.rel = "stylesheet";
+        css.href = pre.href;
+        css.media = "print";
+        css.addEventListener("load", function () { css.media = "all"; });
+        document.head.appendChild(css);
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/vendor/maplibre-gl/maplibre-gl.css">
+  <link rel="stylesheet" href="/static/css/theme.css">
+  <link rel="stylesheet" href="/static/css/shell.css">
+  <link rel="stylesheet" href="/static/css/alerts.css">
+  <link rel="stylesheet" href="/static/css/trends.css">
+  <link rel="stylesheet" href="/static/css/sell.css">
+</head>
+<body>
+  <a class="skip-link" href="#views">Skip to content</a>
+
+  <header class="bar">
+    <div class="bar-brand">
+      <span class="brand">Mandi Khata</span>
+      <span class="brand-sep" aria-hidden="true"></span>
+      <span class="dev" lang="hi">मंडी भाव</span>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button class="tab" type="button" role="tab" id="tab-sell" data-tab="sell" aria-controls="view-sell" aria-selected="false">Where to sell</button>
+      <button class="tab" type="button" role="tab" id="tab-alerts" data-tab="alerts" aria-controls="view-alerts" aria-selected="false">Price alerts</button>
+      <button class="tab" type="button" role="tab" id="tab-trends" data-tab="trends" aria-controls="view-trends" aria-selected="false">Trends</button>
+    </nav>
+
+    <div class="bar-end">
+      <span class="as-of" id="as-of" aria-live="polite"></span>
+      <button class="toggle" id="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark theme" title="Switch theme">
+        <span class="knob" aria-hidden="true">
+          <svg class="icon icon-sun" viewBox="0 0 24 24" width="17" height="17">
+            <circle cx="12" cy="12" r="5"/>
+            <path d="M12 1.8v2.4M12 19.8v2.4M1.8 12h2.4M19.8 12h2.4M4.8 4.8l1.7 1.7M17.5 17.5l1.7 1.7M4.8 19.2l1.7-1.7M17.5 6.5l1.7-1.7"/>
+          </svg>
+          <svg class="icon icon-moon" viewBox="0 0 24 24" width="14" height="14">
+            <path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8z"/>
+          </svg>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <main class="views" id="views">
+    <section class="view" id="view-sell" role="tabpanel" aria-labelledby="tab-sell" hidden></section>
+    <section class="view" id="view-alerts" role="tabpanel" aria-labelledby="tab-alerts" hidden></section>
+    <section class="view" id="view-trends" role="tabpanel" aria-labelledby="tab-trends" hidden></section>
+  </main>
+
+  <script src="/static/vendor/maplibre-gl/maplibre-gl.js"></script>
+  <script src="/static/vendor/echarts/echarts.min.js"></script>
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>
