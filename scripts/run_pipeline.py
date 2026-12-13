@@ -1,6 +1,6 @@
 """Run the SQL pipeline: schemas + staging, raw COPY, then every other sql/*.sql file.
 
-    python scripts/run_pipeline.py --source {fixture,sample,full} [--db mandi]
+    python scripts/run_pipeline.py --source {fixture,sample,full} --db NAME
 """
 import argparse
 import sys
@@ -60,7 +60,7 @@ def build(conn, old_csv: Path, new_csv: Path) -> None:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", choices=["fixture", "sample", "full"], required=True)
-    ap.add_argument("--db", default="mandi")
+    ap.add_argument("--db", required=True, help="target database (must already exist)")
     args = ap.parse_args(argv)
     if args.source == "fixture":
         import tempfile
