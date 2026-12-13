@@ -1,5 +1,5 @@
-psycopg
-pandas
-pytest
-duckdb
-streamlit
+psycopg==3.3.10
+pandas==3.0.2
+pytest==9.2.0
+duckdb==2.0.1
+streamlit==1.68.0
