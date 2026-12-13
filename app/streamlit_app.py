@@ -78,16 +78,20 @@ with tab_sell:
                 st.info(f"No reports in the last 7 days for this crop within {radius} km.")
             else:
                 top = res.iloc[0]
-                if pd.notna(top["net_gain"]) and top["net_gain"] > 0:
-                    st.success(f"Selling at {top['mandi_name']} instead of your home mandi = "
-                               f"+\u20b9{float(top['net_gain']):,.0f}/quintal")
+                if pd.isna(top["baseline_source"]):
+                    # no recent price at the home mandi or in its district: no gain can be computed
+                    st.info("No recent price at your home mandi or in its district, "
+                            "so gains cannot be computed; mandis are ranked by price.")
                 else:
-                    st.success(f"Your home mandi is already the best option within {radius} km.")
-                src = top["baseline_source"]
-                base = {"home_mandi": "your home mandi's latest price",
-                        "district_median": "the median latest price in your home district "
-                                           "(home mandi has no recent price)"}.get(src, "n/a")
-                st.caption(f"Baseline: {base} = \u20b9{float(top['baseline_price']):,.0f}/quintal.")
+                    if pd.notna(top["net_gain"]) and top["net_gain"] > 0:
+                        st.success(f"Selling at {top['mandi_name']} instead of your home mandi = "
+                                   f"+\u20b9{float(top['net_gain']):,.0f}/quintal")
+                    else:
+                        st.success(f"Your home mandi is already the best option within {radius} km.")
+                    base = {"home_mandi": "your home mandi's latest price",
+                            "district_median": "the median latest price in your home district "
+                                               "(home mandi has no recent price)"}[top["baseline_source"]]
+                    st.caption(f"Baseline: {base} = \u20b9{float(top['baseline_price']):,.0f}/quintal.")
                 st.dataframe(res, hide_index=True, width="stretch")
 
 # ---------------------------------------------------------------- Price alerts
@@ -102,7 +106,7 @@ with tab_alerts:
         alert_crop = st.selectbox("Crop", [None] + cdf["commodity_id"].tolist(),
                                   format_func=lambda i: "All crops" if i is None else dict(zip(cdf["commodity_id"], cdf["commodity_name"]))[i],
                                   key="al_crop")
-    alerts = q.price_alerts(conn, state_id, alert_crop)
+    alerts = cached("price_alerts", state_id, alert_crop)
     if alerts.empty:
         st.info("No unusual prices today for this selection.")
     else:
@@ -126,16 +130,16 @@ with tab_trends:
     if t_crop is None or t_var is None:
         st.info("Pick a crop and variety.")
     else:
-        yoy = q.trend_yoy(conn, t_crop, t_var)
+        yoy = cached("trend_yoy", t_crop, t_var)
         st.subheader("Monthly national price vs previous year")
         if yoy.empty:
             st.info("No price history for this crop and variety.")
         else:
             chart = yoy.set_index("month")[["wavg_modal", "prev_year_modal"]].astype(float)
-            chart.columns = ["This year", "Previous year"]
+            chart.columns = ["Monthly price", "Previous year"]
             st.line_chart(chart)
         st.subheader("Seasonality (average modal price by calendar month)")
-        seas = q.seasonality(conn, t_crop, t_var)
+        seas = cached("seasonality", t_crop, t_var)
         if seas.empty:
             st.info("No seasonality data.")
         else:
@@ -144,7 +148,7 @@ with tab_trends:
         d1, d2 = st.columns(2)
         dfrom = d1.date_input("From", date(as_of.year - 1, as_of.month, 1), key="tr_from")
         dto = d2.date_input("To", as_of, key="tr_to")
-        rank = q.state_ranking(conn, t_crop, t_var, dfrom, dto)
+        rank = cached("state_ranking", t_crop, t_var, dfrom, dto)
         if rank.empty:
             st.info("No prices in this date range.")
         else:
