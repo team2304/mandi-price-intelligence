@@ -25,7 +25,7 @@ parameters and displays results. A small Streamlit dashboard sits on top.
 | Window functions: `row_number` (grade rule), `RANGE` frames (30-day stats), `lag` (year over year), `rank`, `ntile` | [`10_analytics_base.sql`](sql/10_analytics_base.sql), [`12_price_alerts.sql`](sql/12_price_alerts.sql), [`13_trends.sql`](sql/13_trends.sql) |
 | CTE pipelines, `LATERAL`, `DISTINCT ON`, ordered-set aggregate `percentile_cont` | [`11_where_to_sell.sql`](sql/11_where_to_sell.sql) |
 | Geospatial maths in plain SQL (haversine plus a bounding-box prefilter) | [`02_functions.sql`](sql/02_functions.sql), [`11_where_to_sell.sql`](sql/11_where_to_sell.sql) |
-| Materialized views with indexes, refreshed at the end of the load | [`13_trends.sql`](sql/13_trends.sql), [`99_finalize.sql`](sql/99_finalize.sql) |
+| Materialized views with indexes, populated once at the end of the load | [`13_trends.sql`](sql/13_trends.sql), [`99_finalize.sql`](sql/99_finalize.sql) |
 | Gap-safe time series (`generate_series` dense calendar, so year over year never compares the wrong month) | [`13_trends.sql`](sql/13_trends.sql) |
 | SQL and PL/pgSQL functions: pure logic in `LANGUAGE sql`, a thin guard in `plpgsql` | [`11_where_to_sell.sql`](sql/11_where_to_sell.sql), [`14_dashboard_lookups.sql`](sql/14_dashboard_lookups.sql) |
 | Indexing driven by `EXPLAIN (ANALYZE, BUFFERS)` evidence, measured before and after | [`08_indexes.sql`](sql/08_indexes.sql), [`scripts/benchmark.py`](scripts/benchmark.py), [`docs/performance.md`](docs/performance.md) |
@@ -96,7 +96,7 @@ erDiagram
                   numeric modal_price }
 ```
 
-The full dataset has 32 states, 642 districts, 4,464 mandis, 429 commodities and 1,868 varieties.
+The full dataset has 32 states, 642 districts, 4,399 mandis, 429 commodities and 1,868 varieties.
 Prices are stored in Rs per quintal and arrivals in tonnes. `price_daily` has a primary key on
 `(price_date, mandi_id, commodity_id, variety_id, grade)` and a `CHECK` that
 `min <= modal <= max` and `modal > 0`.
@@ -104,7 +104,7 @@ Prices are stored in Rs per quintal and arrivals in tonnes. `price_daily` has a 
 ## Questions, queries, results
 
 The examples below were run on the full data (`as_of` = 2026-05-31, the latest loaded day). The
-numeric ids in the calls (crop 270, variety 1074, mandi 2895 and so on) are surrogate keys of this
+numeric ids in the calls (crop 270, variety 1074, mandi 2830 and so on) are surrogate keys of this
 particular build; look them up by name with `analytics.commodity_id('Onion')`,
 `analytics.variety_id('Onion', 'Unhali')` or `core.mandi`, and expect different numbers after a
 rebuild from different data.
@@ -136,7 +136,7 @@ Example: Onion, variety Unhali, home mandi Pimpalgaon Baswant(Saykheda) Apmc (Na
 The home mandi has its own report (1100 Rs/qtl on 2026-05-30), so that is the baseline.
 
 ```sql
-select * from analytics.where_to_sell(270, analytics.variety_id('Onion', 'Unhali'), 2895, 100);
+select * from analytics.where_to_sell(270, analytics.variety_id('Onion', 'Unhali'), 2830, 100);
 ```
 
 23 mandis are in range; the top five (`price_gain` = modal price minus the baseline; with no transport
@@ -154,7 +154,7 @@ Now charge 2 Rs per quintal per km for transport (fifth argument). The ranking i
 distance now costs money and the order changes:
 
 ```sql
-select * from analytics.where_to_sell(270, analytics.variety_id('Onion', 'Unhali'), 2895, 100, 2);
+select * from analytics.where_to_sell(270, analytics.variety_id('Onion', 'Unhali'), 2830, 100, 2);
 ```
 
 | rank | mandi | km | modal (Rs/qtl) | price_gain | transport_cost | net_gain |
@@ -227,10 +227,11 @@ dense as (  -- dense series with prior-year value (exactly 12 rows back)
 ```
 
 ```sql
-select * from analytics.state_ranking(270, 1065, date '2025-01-01', date '2025-12-31');
+select * from analytics.state_ranking(270, 1065, date '2025-01-01', date '2025-12-31');  -- 1065 = Onion, variety 'Other'
 ```
 
-Onion, 2025: highest-priced states (20 states ranked in total)
+Onion, variety `Other` (the most-reported Onion variety), 2025: highest-priced states (20 states ranked
+in total; ties would be broken by state name, so `rank` never repeats)
 
 | rank | state | weighted modal (Rs/qtl) | quartile |
 |---|---|---|---|
@@ -243,7 +244,7 @@ Onion, 2025: highest-priced states (20 states ranked in total)
 The three lowest are Uttar Pradesh (1225.71), Madhya Pradesh (1225.86) and Maharashtra (1284.86).
 
 ```sql
-select * from analytics.trend_yoy(270, 1065);  -- national monthly Onion price vs the same month a year earlier
+select * from analytics.trend_yoy(270, 1065);  -- national monthly price of Onion/Other vs the same month a year earlier
 ```
 
 | month | weighted modal (Rs/qtl) | same month last year | year over year |
@@ -257,7 +258,8 @@ select * from analytics.trend_yoy(270, 1065);  -- national monthly Onion price v
 
 ## Data quality
 
-The two source files overlap in time, differ in format and disagree on mandi identity, so the
+The two source files are consecutive in time (the old one ends on 2025-10-26, the new one starts on
+2025-10-27), differ in format and disagree on mandi identity, so the
 pipeline never trusts a row until it has been checked. Every dropped row is kept in
 `staging.rejected_rows` with a reason, and `staging.load_report` reconciles the totals
 (26,504,208 raw rows in, 26,108,956 out, 395,252 rejected):
@@ -273,7 +275,7 @@ pipeline never trusts a row until it has been checked. Every dropped row is kept
 | rejected: bad_price | 17,159 |
 | rejected: min_gt_max | 8,578 |
 | **loaded: price_daily** | **26,108,956** |
-| nulled: implausible_arrival (price row kept) | 173,237 |
+| nulled: implausible_arrival (price row kept) | 173,119 |
 
 What each rule does:
 
@@ -292,32 +294,36 @@ What each rule does:
 - **Mandi matching across the two files.** The old file sometimes reports one physical mandi under
   several codes. Those codes are first collapsed into one entity by (state, district, normalised
   name), then matched to the new file by state and `core.norm_name`, with district as a tie-breaker.
-  A new-file mandi without a match is kept, never rejected, and where both files know a mandi the
-  new file's district wins. `staging.mandi_match_report` on the full data:
+  `norm_name` drops the word `f&v`, so an old "Kota (F&V)" can be claimed by both "Kota Apmc" and
+  "Kota(F&V) Apmc" in the new file; when that happens the F&V flag breaks the tie and only the new
+  mandi with the same flag matches. A new-file mandi without a match is kept, never rejected, and
+  where both files know a mandi the new file's district wins. `staging.mandi_match_report` on the full data (190 of the 381 new-file-only mandis have no
+  coordinates in the new file and so cannot be a home mandi or a candidate in the dashboard):
 
 | matched | new file only | old file only |
 |---|---|---|
-| 2,766 | 446 | 1,252 |
+| 2,831 | 381 | 1,187 |
 
 ## Performance
 
 The headline numbers come from the before/after benchmark in [`docs/performance.md`](docs/performance.md)
 (raw plans in [`docs/perf/`](docs/perf/)). Each query ran 5 times in one session with `auto_explain`
-capturing the nested plans; medians:
+capturing the nested plans; medians (the "before" plans were captured on an earlier build of the data,
+the "after" timings on the current one):
 
 | Query | Before indexing | After indexing | What changed |
 |---|---|---|---|
-| F1 where_to_sell | 30.2 ms | 12.7 ms | commodity/variety became index conditions instead of per-row filters |
-| F2 price_alerts | 1896.7 ms | 1891.7 ms | unchanged: the time is the window sort over the 31-day national window, which spills to disk; no index helps |
-| F3 state_ranking | 689.1 ms | 308.8 ms | sequential scan of the whole 2025 partition became a bitmap index scan |
+| F1 where_to_sell | 30.2 ms | 12.1 ms | commodity/variety became index conditions instead of non-leading index conditions checked row by row |
+| F2 price_alerts | 1896.7 ms | 1850.0 ms | unchanged: the time is the window sort over the 31-day national window, which spills to disk; no index helps |
+| F3 state_ranking | 689.1 ms | 298.5 ms | sequential scan of the whole 2025 partition became a bitmap index scan |
 
 One composite index on `(commodity_id, variety_id, price_date)` ([`08_indexes.sql`](sql/08_indexes.sql))
 did the work, and an index that would have changed no plan was deliberately not added. Yearly
-partitioning means queries over one year touch only that partition. The benchmark was run on an
-earlier build of the data, so its row counts differ slightly from the quality numbers above.
+partitioning means queries over one year touch only that partition.
 
-The full load takes about 25 to 30 minutes on a laptop, almost all of it in the three big
-set-based SQL steps (unify, dimensions, prices).
+The full load took 20 minutes 48 seconds on the author's laptop (rebuild of the current code),
+almost all of it in three set-based SQL steps: unify 360 s, dimensions 178 s and prices 545 s
+(with the indexes built afterwards in 12 s and the final ANALYZE plus materialized views in 100 s).
 
 ## How to run
 
@@ -361,7 +367,7 @@ export MANDI_DSN="host=localhost port=5432 dbname=mandi_sample user=postgres pas
 python -m streamlit run app/streamlit_app.py
 ```
 
-### Full data (about 25 to 30 minutes, about 5 GB download)
+### Full data (about 20 to 30 minutes, about 5 GB download)
 
 ```bash
 psql -U postgres -c "CREATE DATABASE mandi"
@@ -382,8 +388,7 @@ pytest -m "not slow"      # skips the test that builds the sample database
 The tests create and drop their own databases, so the PostgreSQL role needs `CREATEDB`:
 `mandi_test` (fixtures) and `mandi_test_sample` (built from `data/sample`) by default. Set
 `MANDI_TEST_DB` to use another base name, for example `mandi_test_a`, which gives `mandi_test_a` and
-`mandi_test_a_sample`; this matters when running two test sessions at once. One test is skipped by
-design (a crash path the fixture cannot exercise).
+`mandi_test_a_sample`; this matters when running two test sessions at once.
 
 The fixtures encode the edge cases that matter: duplicates, non-quintal units, implausible prices,
 gaps in monthly history, flat price series and mandis without a location. The analytics functions
